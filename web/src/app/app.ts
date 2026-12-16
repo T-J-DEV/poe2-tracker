@@ -141,12 +141,13 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
               </section>
             </mat-card>
 
-            <nav mat-tab-nav-bar aria-label="Character sections">
+            <nav mat-tab-nav-bar [tabPanel]="tabPanel" aria-label="Character sections">
               @for (t of tabs; track t.id) {
                 <button mat-tab-link [active]="svc.pane() === t.id" (click)="svc.pane.set(t.id)">{{ t.label }}</button>
               }
             </nav>
 
+            <mat-tab-nav-panel #tabPanel>
             @switch (svc.pane()) {
               @case ('overview') {
                 <section class="pane active">
@@ -154,7 +155,7 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                     <mat-card class="panel">
                       <h2 mat-card-title>Equipment at a glance</h2>
                       <div class="equip-grid">
-                        @for (it of ch()!.equipment ?? []; track (it.inventoryId ?? '') + (it.name ?? '')) {
+                        @for (it of ch()!.equipment ?? []; track $index) {
                           <app-item-card [item]="it" />
                         }
                       </div>
@@ -182,7 +183,7 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                     <h2 mat-card-title>Worn equipment <span class="sub">Official item fields · click cards expand all mods and requirements</span></h2>
                     <div class="notice" style="margin-bottom:12px">Slot labels are taken from GGG's <code>inventoryId</code>, not item order. Item data includes base, rarity, item level, properties, requirements, explicit mods and descriptions when supplied.</div>
                     <div class="equip-grid">
-                      @for (it of ch()!.equipment ?? []; track (it.inventoryId ?? '') + (it.name ?? '')) {
+                      @for (it of ch()!.equipment ?? []; track $index) {
                         <app-item-card [item]="it" />
                       }
                     </div>
@@ -190,7 +191,7 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                   <mat-card class="panel">
                     <h2 mat-card-title>Socketed jewels</h2>
                     <div class="equip-grid">
-                      @for (it of ch()!.jewels ?? []; track (it.inventoryId ?? '') + (it.name ?? '')) {
+                      @for (it of ch()!.jewels ?? []; track $index) {
                         <app-item-card [item]="it" />
                       } @empty { <div class="empty">No jewels returned.</div> }
                     </div>
@@ -202,7 +203,7 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                   <mat-card class="panel">
                     <h2 mat-card-title>Skills &amp; support gems</h2>
                     <div class="skillgrid">
-                      @for (s of ch()!.skills ?? []; track (s.name ?? '') + (s.baseType ?? '')) {
+                      @for (s of ch()!.skills ?? []; track $index) {
                         <mat-card class="skill">
                           <div class="skillhead">
                             @if (s.icon) { <img class="skillicon" [src]="s.icon" alt="" loading="lazy" /> }
@@ -212,14 +213,14 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                             </div>
                           </div>
                           <div class="supportlist">
-                            @for (g of s.socketedItems ?? []; track (g.baseType ?? '') + (g.name ?? '')) {
+                            @for (g of s.socketedItems ?? []; track $index) {
                               <mat-chip class="support" [class.is-support]="g.support">{{ g.baseType || g.name || 'Socketed gem' }}{{ g.support ? ' · support' : '' }}</mat-chip>
                             } @empty { <span class="sub">No socketed gems returned</span> }
                           </div>
                           @if (skillDesc(s).length) {
                             <details class="skilldetail">
                               <summary>Skill stats &amp; properties</summary>
-                              @for (d of skillDesc(s); track d) { <div>{{ d }}</div> }
+                              @for (d of skillDesc(s); track $index) { <div>{{ d }}</div> }
                             </details>
                           }
                         </mat-card>
@@ -302,6 +303,7 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                 </section>
               }
             }
+            </mat-tab-nav-panel>
           }
         </div>
       }

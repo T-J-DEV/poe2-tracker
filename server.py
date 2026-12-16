@@ -42,6 +42,7 @@ API = "https://api.pathofexile.com"
 WWW = "https://www.pathofexile.com"
 CLIENT_ID = "dillapoe2stat"  # public client (PKCE, no secret)
 REDIRECT_URI = f"http://127.0.0.1:{CB_PORT}/callback"
+DEV_MODE = os.environ.get("POE2_DEV") == "1"
 # The dillapoe2stat client is registered for these two scopes only. GGG rejects
 # the whole authorize request with "An unsupported scope was requested" if any
 # requested scope is not registered, so account:leagues is deliberately absent;
@@ -757,7 +758,7 @@ class CallbackHandler(http.server.BaseHTTPRequestHandler):
             return
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
-        target = f"http://127.0.0.1:{UI_PORT}/"
+        target = f"http://127.0.0.1:{4200 if DEV_MODE else UI_PORT}/"
         if parsed.path != "/callback":
             self.send_error(404)
             return

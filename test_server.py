@@ -31,6 +31,22 @@ class ServerTests(unittest.TestCase):
         server.oauth_pending.clear()
         server.rate_limit_until = 0
 
+    def test_callback_returns_to_angular_dev_port_only_in_dev_mode(self):
+        httpd = server.ThreadingServer(("127.0.0.1", 0), server.CallbackHandler)
+        self.addCleanup(httpd.server_close)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        for dev, port in ((False, 8090), (True, 4200)):
+            with self.subTest(dev=dev), mock.patch.object(server, "DEV_MODE", dev):
+                client = http.client.HTTPConnection("127.0.0.1", httpd.server_port)
+                client.request("GET", "/callback?state=invalid")
+                response = client.getresponse()
+                self.assertEqual(response.status, 302)
+                self.assertEqual(response.getheader("Location"),
+                                 f"http://127.0.0.1:{port}/?error=state_mismatch")
+                response.read()
+                client.close()
+
     def test_storage_permissions_for_existing_and_new_files(self):
         if os.name != "posix":
             self.skipTest("POSIX permission bits are not Windows ACLs")

@@ -55,18 +55,17 @@ files from the original developer's computer.
 ```bash
 git clone https://github.com/T-J-DEV/poe2-tracker.git
 cd poe2-tracker
-cd web && npm ci && npm run build && cd ..
-python3 server.py
+python3 run.py
 ```
 
-Open http://127.0.0.1:8090 and click **Connect account**. Sign in to your own
-Path of Exile account in the authorization tab. If the browser blocks the tab,
-use the copyable link in the app. Leave the server running while you use it.
+On Windows, use `python run.py`. The launcher installs the locked Angular
+packages on first run, builds the UI, and starts the Python server. Open
+http://127.0.0.1:8090 and click **Connect account**. Sign in to your own Path of
+Exile account in the authorization tab. If the browser blocks the tab, use the
+copyable link in the app. Leave the server running while you use it.
 
-If `npm ci` fails, check your Node.js version and network access to the npm
-registry. If the browser cannot connect, make sure ports 8090 and 8080 are free
-before starting the server. Build the Angular UI before starting the server;
-otherwise the server falls back to the older single-file page.
+If installation fails, check your Node.js version and network access to the npm
+registry. If the server cannot start, make sure ports 8090 and 8080 are free.
 
 - UI: http://127.0.0.1:8090 · OAuth callback: http://127.0.0.1:8080/callback
 - All state lives in `data/` (tokens, SQLite history, API cache). Gitignored.
@@ -80,29 +79,23 @@ otherwise the server falls back to the older single-file page.
 
 ## Windows 11
 
-Dependencies (the server is stdlib Python, so nothing else is needed at runtime).
-The versions below were tested on Linux; the Windows commands use the same tools.
+The Windows commands use the same tools as Linux. Install Python 3 (select
+**Add python.exe to PATH**), Node.js with npm, and Git. The versions below were
+tested on Linux, not Windows.
 
-| Tool | Needed for | Version tested on Linux | Download |
-|------|-----------|-------------|----------|
-| Python 3 | server + OAuth proxy | 3.14.9 | https://www.python.org/downloads/ |
-| Node.js + npm | building the Angular UI | v26.12.1 / npm 12.2.2 | https://nodejs.org/ |
-| Git | cloning | 2.53.0 | https://git-scm.com/downloads |
-
-In the Python installer, tick **Add python.exe to PATH**. On Windows the command is
-`python`, not `python3`.
+| Tool | Version tested on Linux | Download |
+|------|-------------------------|----------|
+| Python 3 | 3.14.9 | https://www.python.org/downloads/ |
+| Node.js with npm | v26.12.1, npm 12.2.2 | https://nodejs.org/ |
+| Git | 2.53.0 | https://git-scm.com/downloads |
 
 ```powershell
 git clone https://github.com/T-J-DEV/poe2-tracker.git
 cd poe2-tracker
-cd web
-npm.cmd ci
-npm.cmd run build
-cd ..
-python server.py
+python run.py
 ```
 
-Then open http://127.0.0.1:8090. The server binds to loopback only, so no firewall
+Open http://127.0.0.1:8090. Both servers bind to loopback only, so no firewall
 rule or port forward is needed. Ports used: 8090 (UI) and 8080 (OAuth callback).
 
 ## What the data does and does not include
@@ -114,15 +107,25 @@ This tracker shows what is returned and never invents the rest.
 
 ## Development
 
-- Tested on Linux with Python 3.14.9, Node 26.12.1, and Git 2.53.0.
-- Rebuild the UI after changes: `cd web && npx ng build`. The server picks up
-  `web/dist/web/browser` on the next request.
-- Angular CLI compiles `web/src/styles.scss` during `npm run build`. That file
-  generates the Angular Material dark theme and the tracker layout; no Sass
-  command or external stylesheet is needed.
-- `web/node_modules`, `web/dist`, and `data/` are gitignored.
-- The legacy single-file UI remains at `index.html` and is served when no Angular
-  build is present.
+Run `python3 run.py dev` from the repository root (`python run.py dev` on
+Windows), then open http://127.0.0.1:4200. Angular CLI serves a development
+build with source maps and live reload, so the Angular DevTools browser
+extension can inspect components and injectors. The Python API and OAuth
+callback run alongside it; the dev server proxies `/api` and `/auth` to 8090.
+The OAuth callback returns to 4200 in this mode. Press Ctrl+C to stop both
+servers. Stop a normal tracker instance before switching modes, since both
+need ports 8090 and 8080.
+
+Angular CLI compiles `web/src/styles.scss`, including the Material dark theme.
+For manual control, start the Python server from the repository root and run
+`npm start` in `web/` in another terminal. Set `POE2_DEV=1` for the Python server
+if you want the OAuth callback tab to return to 4200. Run `npm ci` in `web/`
+first. For a standalone build, use `npm run build` in `web/` and open 8090.
+
+The launcher checks `web/package-lock.json` and `web/package.json` before each
+run and reruns `npm ci` when they change. `web/node_modules`, `web/dist`, and
+`data/` are gitignored. The legacy single-file UI remains at `index.html` as a
+fallback when someone starts `server.py` without an Angular build.
 
 ## Notes
 
