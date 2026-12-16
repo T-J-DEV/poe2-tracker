@@ -65,6 +65,29 @@ own logged-in browser session; the app shows a copyable link if the popup is blo
 - If the access token expires without a refresh token, the app shows Connect again.
   Re-linking is a one-click consent in your browser.
 
+## Windows 11
+
+Dependencies (the server is stdlib Python, so nothing else is needed at runtime):
+
+| Tool | Needed for | Tested with | Download |
+|------|-----------|-------------|----------|
+| Python 3 | server + OAuth proxy | 3.14.9 | https://www.python.org/downloads/ |
+| Node.js + npm | building the Angular UI | v26.12.1 / npm 12.2.2 | https://nodejs.org/ |
+| Git | cloning | 2.53.0 | https://git-scm.com/downloads |
+
+In the Python installer, tick **Add python.exe to PATH**. On Windows the command is
+`python`, not `python3`.
+
+```powershell
+git clone https://github.com/T-J-DEV/poe2-tracker.git
+cd poe2-tracker
+cd web; npm install; npx ng build; cd ..
+python server.py
+```
+
+Then open http://127.0.0.1:8090. The server binds to loopback only, so no firewall
+rule or port forward is needed. Ports used: 8090 (UI) and 8080 (OAuth callback).
+
 ## What the data does and does not include
 
 The character endpoint provides level and XP, equipment with mods and requirements,
@@ -74,6 +97,7 @@ This tracker shows what is returned and never invents the rest.
 
 ## Development
 
+- Tested on Linux with Python 3.14.9, Node 26.12.1, and Git 2.53.0.
 - Rebuild the UI after changes: `cd web && npx ng build`. The server picks up
   `web/dist/web/browser` on the next request.
 - The Python server has no dependencies. The Angular app uses the Angular CLI.
