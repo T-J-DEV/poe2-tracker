@@ -27,6 +27,7 @@ import urllib.parse
 import urllib.request
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+WEB_DIST = os.path.join(BASE, "web", "dist", "web", "browser")
 DATA_DIR = os.path.join(BASE, "data")
 TOKENS_FILE = os.path.join(DATA_DIR, "tokens.json")
 DB_FILE = os.path.join(DATA_DIR, "tracker.db")
@@ -470,12 +471,25 @@ class UIHandler(http.server.BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
 
-        if path in ("/", "/index.html"):
-            with open(os.path.join(BASE, "index.html"), "rb") as f:
+        if path in ("/", "/index.html") or not path.startswith(("/api/", "/auth/")):
+            rel = path.lstrip("/") or "index.html"
+            candidate = os.path.normpath(os.path.join(WEB_DIST, rel))
+            if not candidate.startswith(WEB_DIST) or not os.path.isfile(candidate):
+                candidate = os.path.join(WEB_DIST, "index.html")
+            if not os.path.isfile(candidate):
+                candidate = os.path.join(BASE, "index.html")
+            with open(candidate, "rb") as f:
                 body = f.read()
+            ctype = {
+                ".html": "text/html; charset=utf-8", ".js": "text/javascript",
+                ".css": "text/css", ".json": "application/json",
+                ".ico": "image/x-icon", ".svg": "image/svg+xml",
+                ".png": "image/png", ".woff2": "font/woff2",
+            }.get(os.path.splitext(candidate)[1], "application/octet-stream")
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache" if candidate.endswith("index.html") else "public, max-age=3600")
             self.end_headers()
             self.wfile.write(body)
 
