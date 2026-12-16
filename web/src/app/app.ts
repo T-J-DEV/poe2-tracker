@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, OnInit } from '@angular/core';
+import { Component, computed, inject, signal, OnDestroy, OnInit } from '@angular/core';
 import { JsonPipe } from '@angular/common';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatCardModule } from '@angular/material/card';
@@ -28,7 +28,7 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
         @if (svc.status()?.account) { <mat-chip>{{ svc.status()?.account }}</mat-chip> }
         @if (updated()) { <mat-chip>{{ updated() }}</mat-chip> }
         @if (svc.connected()) {
-          <button mat-stroked-button (click)="svc.load(true)" [disabled]="svc.loading()">
+          <button mat-stroked-button (click)="updateNow()" [disabled]="svc.loading()">
             <mat-icon>refresh</mat-icon>Update
           </button>
           <button mat-stroked-button (click)="svc.authorize()">
@@ -277,9 +277,13 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
       <footer>Personal, read-only character data viewer · snapshots stored locally<br>This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</footer>
     </main>`,
 })
-export class App implements OnInit {
+export class App implements OnInit, OnDestroy {
   readonly svc = inject(TrackerService);
   readonly fmt = fmt;
+  private readonly refreshPeriodMs = 5 * 60 * 1000;
+  private refreshTimer?: ReturnType<typeof setInterval>;
+  private lastRefreshAt = Date.now();
+  private readonly onVisibilityChange = (): void => this.refreshIfDue();
   readonly tabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'equipment', label: 'Equipment' },
@@ -345,7 +349,31 @@ export class App implements OnInit {
   readonly overrideList = computed<string[]>(() => Object.entries(this.ch()?.passives?.skill_overrides ?? {})
     .map(([k, v]) => `${k} · ${v.name || v.id || 'override'}`));
 
-  ngOnInit(): void { void this.svc.load(); }
+  ngOnInit(): void {
+    void this.svc.load().finally(() => {
+      this.lastRefreshAt = Date.now();
+      this.refreshTimer = setInterval(() => this.refreshIfDue(), this.refreshPeriodMs);
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    });
+  }
+
+  ngOnDestroy(): void {
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+  }
+
+  updateNow(): void {
+    this.lastRefreshAt = Date.now();
+    void this.svc.load(true);
+  }
+
+  private refreshIfDue(): void {
+    if (document.visibilityState !== 'visible'
+      || !this.svc.connected()
+      || this.svc.loading()
+      || Date.now() - this.lastRefreshAt < this.refreshPeriodMs) return;
+    this.updateNow();
+  }
 
   pick(name: string): void { this.svc.select(name); void this.svc.load(); }
 
