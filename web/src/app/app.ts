@@ -1,5 +1,12 @@
 import { Component, computed, inject, signal, OnInit } from '@angular/core';
 import { JsonPipe } from '@angular/common';
+import { MatToolbarModule } from '@angular/material/toolbar';
+import { MatCardModule } from '@angular/material/card';
+import { MatChipsModule } from '@angular/material/chips';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatTabsModule } from '@angular/material/tabs';
+import { MatButtonModule } from '@angular/material/button';
 import { TrackerService } from './tracker.service';
 import { ItemCardComponent } from './item-card';
 import { SparkComponent } from './spark';
@@ -7,22 +14,28 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
 
 @Component({
   selector: 'app-root',
-  imports: [ItemCardComponent, SparkComponent, JsonPipe],
+  imports: [ItemCardComponent, SparkComponent, JsonPipe,
+    MatToolbarModule, MatCardModule, MatChipsModule, MatIconModule,
+    MatProgressBarModule, MatTabsModule, MatButtonModule],
   template: `
     <main class="shell">
-      <header class="mast">
+      <mat-toolbar class="mast">
         <div>
           <div class="brand">PoE2 <em>Character Tracker</em></div>
           <div class="eyebrow">Path of Exile II · Read-only character data</div>
         </div>
         <span class="grow"></span>
-        <span class="status">{{ svc.status()?.account ?? '' }}</span>
-        <span class="status">{{ updated() }}</span>
+        @if (svc.status()?.account) { <mat-chip>{{ svc.status()?.account }}</mat-chip> }
+        @if (updated()) { <mat-chip>{{ updated() }}</mat-chip> }
         @if (svc.connected()) {
-          <button class="btn" (click)="svc.load(true)" [disabled]="svc.loading()">↻ Update</button>
-          <button class="btn" (click)="svc.authorize()">Re-link</button>
+          <button mat-stroked-button (click)="svc.load(true)" [disabled]="svc.loading()">
+            <mat-icon>refresh</mat-icon>Update
+          </button>
+          <button mat-stroked-button (click)="svc.authorize()">
+            <mat-icon>link</mat-icon>Re-link
+          </button>
         }
-      </header>
+      </mat-toolbar>
 
       @if (svc.authUrl()) {
         <section class="notice auth-fallback" aria-live="polite">
@@ -31,42 +44,44 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
             <div class="sub">{{ svc.authNote() }}</div>
           </div>
           <input type="text" readonly aria-label="GGG authorization URL" [value]="svc.authUrl()" />
-          <a class="btn" [href]="svc.authUrl()" target="_blank" rel="noopener noreferrer">Open GGG</a>
-          <button class="btn" type="button" (click)="copyAuth()">Copy link</button>
+          <a mat-stroked-button [href]="svc.authUrl()" target="_blank" rel="noopener noreferrer">Open GGG</a>
+          <button mat-button type="button" (click)="copyAuth()">Copy link</button>
         </section>
       }
 
       @if (svc.status() && !svc.connected()) {
-        <section class="frame connect">
+        <mat-card class="connect">
           <div class="brand">Connect your account</div>
           <p class="sub">Link your GGG account to read your character archive.</p>
           <div class="notice">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</div>
-          <button class="btn primary" (click)="svc.authorize()" [disabled]="svc.loading()">Connect account</button>
+          <button mat-raised-button (click)="svc.authorize()" [disabled]="svc.loading()">
+            <mat-icon>key</mat-icon>Connect account
+          </button>
           <div class="sub">{{ svc.error() }}</div>
-        </section>
+        </mat-card>
       }
 
       @if (svc.connected()) {
         <div class="dashboard">
-          <div class="roster">
+          <mat-chip-set class="roster">
             @for (c of svc.characters(); track c.name) {
-              <button class="chip" [class.active]="c.name === svc.selected()" (click)="pick(c.name)">
+              <mat-chip [highlighted]="c.name === svc.selected()" (click)="pick(c.name)">
                 <strong>{{ c.name }}</strong>
                 <small>Lv {{ c.level }} {{ c.class }} · {{ c.league }}</small>
-              </button>
+              </mat-chip>
             } @empty {
               <div class="notice">{{ svc.status()?.error === 'http_429'
                 ? 'GGG is rate-limiting requests right now. Wait a bit, then press Update.'
                 : 'Character list is temporarily unavailable.' }}</div>
             }
-          </div>
+          </mat-chip-set>
 
           @if (svc.rateLimitWait()) {
             <div class="freshness" role="status">GGG rate limit reached. Requests are paused; retry in {{ fmt(svc.rateLimitWait()) }} seconds.</div>
           }
 
           @if (ch()) {
-            <section class="frame hero">
+            <mat-card class="hero">
               <div class="levelbox">
                 <div class="level">{{ ch()!.level ?? '—' }}</div>
                 <div>
@@ -80,7 +95,7 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                   <span class="xptotal">{{ fmt(ch()!.experience ?? 0) }} XP</span>
                   <span class="sub">{{ (ch()!.level ?? 0) >= 100 ? 'Maximum level' : fmt(xp().left) + ' to next level' }}</span>
                 </div>
-                <div class="bar"><i [style.width.%]="xp().pct"></i></div>
+                <mat-progress-bar [value]="xp().pct" aria-label="Experience progress"></mat-progress-bar>
                 <div class="between">
                   <span>{{ fmt((ch()!.experience ?? 0) - xp().start) }} / {{ fmt(xp().end - xp().start) }} XP in this level</span>
                   <span>{{ xp().pct.toFixed(1) }}%</span>
@@ -92,11 +107,11 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                 <div class="qstat"><b>{{ (ch()!.passives?.hashes ?? []).length }}</b><span>Passives</span></div>
                 <div class="qstat"><b>{{ (ch()!.jewels ?? []).length }}</b><span>Jewels</span></div>
               </div>
-            </section>
+            </mat-card>
 
-            <nav class="tabs">
+            <nav mat-tab-nav-bar aria-label="Character sections">
               @for (t of tabs; track t.id) {
-                <button class="tab" [class.active]="svc.pane() === t.id" (click)="svc.pane.set(t.id)">{{ t.label }}</button>
+                <button mat-tab-link [active]="svc.pane() === t.id" (click)="svc.pane.set(t.id)">{{ t.label }}</button>
               }
             </nav>
 
@@ -104,59 +119,59 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
               @case ('overview') {
                 <section class="pane active">
                   <div class="cols splitlayout" [style.grid-template-columns]="split()">
-                    <div class="frame panel">
-                      <h2 class="title">Equipment at a glance</h2>
+                    <mat-card class="panel">
+                      <h2 mat-card-title>Equipment at a glance</h2>
                       <div class="equip-grid">
                         @for (it of ch()!.equipment ?? []; track (it.inventoryId ?? '') + (it.name ?? '')) {
                           <app-item-card [item]="it" />
                         }
                       </div>
-                    </div>
+                    </mat-card>
                     <div class="splitter" title="Drag to resize columns"
                          (pointerdown)="dragStart($event)"></div>
                     <aside>
-                      <div class="frame panel">
-                        <h2 class="title">Progress</h2>
+                      <mat-card class="panel">
+                        <h2 mat-card-title>Progress</h2>
                         <app-spark [history]="svc.history()" />
-                      </div>
-                      <div class="frame panel">
-                        <h2 class="title">Character record</h2>
+                      </mat-card>
+                      <mat-card class="panel">
+                        <h2 mat-card-title>Character record</h2>
                         <table class="data-table">
                           @for (r of recordRows(); track r[0]) { <tr><th>{{ r[0] }}</th><td>{{ r[1] }}</td></tr> }
                         </table>
-                      </div>
+                      </mat-card>
                     </aside>
                   </div>
                 </section>
               }
               @case ('equipment') {
                 <section class="pane active">
-                  <div class="frame panel">
-                    <h2 class="title">Worn equipment <span class="sub">Official item fields · click cards expand all mods and requirements</span></h2>
+                  <mat-card class="panel">
+                    <h2 mat-card-title>Worn equipment <span class="sub">Official item fields · click cards expand all mods and requirements</span></h2>
                     <div class="notice" style="margin-bottom:12px">Slot labels are taken from GGG's <code>inventoryId</code>, not item order. Item data includes base, rarity, item level, properties, requirements, explicit mods and descriptions when supplied.</div>
                     <div class="equip-grid">
                       @for (it of ch()!.equipment ?? []; track (it.inventoryId ?? '') + (it.name ?? '')) {
                         <app-item-card [item]="it" />
                       }
                     </div>
-                  </div>
-                  <div class="frame panel">
-                    <h2 class="title">Socketed jewels</h2>
+                  </mat-card>
+                  <mat-card class="panel">
+                    <h2 mat-card-title>Socketed jewels</h2>
                     <div class="equip-grid">
                       @for (it of ch()!.jewels ?? []; track (it.inventoryId ?? '') + (it.name ?? '')) {
                         <app-item-card [item]="it" />
                       } @empty { <div class="empty">No jewels returned.</div> }
                     </div>
-                  </div>
+                  </mat-card>
                 </section>
               }
               @case ('skills') {
                 <section class="pane active">
-                  <div class="frame panel">
-                    <h2 class="title">Skills &amp; support gems</h2>
+                  <mat-card class="panel">
+                    <h2 mat-card-title>Skills &amp; support gems</h2>
                     <div class="skillgrid">
                       @for (s of ch()!.skills ?? []; track (s.name ?? '') + (s.baseType ?? '')) {
-                        <article class="skill">
+                        <mat-card class="skill">
                           <div class="skillhead">
                             @if (s.icon) { <img class="skillicon" [src]="s.icon" alt="" loading="lazy" /> }
                             <div>
@@ -166,7 +181,7 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                           </div>
                           <div class="supportlist">
                             @for (g of s.socketedItems ?? []; track (g.baseType ?? '') + (g.name ?? '')) {
-                              <span class="support" [class.is-support]="g.support">{{ g.baseType || g.name || 'Socketed gem' }}{{ g.support ? ' · support' : '' }}</span>
+                              <mat-chip class="support" [class.is-support]="g.support">{{ g.baseType || g.name || 'Socketed gem' }}{{ g.support ? ' · support' : '' }}</mat-chip>
                             } @empty { <span class="sub">No socketed gems returned</span> }
                           </div>
                           @if (skillDesc(s).length) {
@@ -175,24 +190,24 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                               @for (d of skillDesc(s); track d) { <div>{{ d }}</div> }
                             </details>
                           }
-                        </article>
+                        </mat-card>
                       } @empty { <div class="empty">No skills returned.</div> }
                     </div>
-                  </div>
+                  </mat-card>
                 </section>
               }
               @case ('passives') {
                 <section class="pane active">
-                  <div class="frame panel">
-                    <h2 class="title">Passive allocation</h2>
+                  <mat-card class="panel">
+                    <h2 mat-card-title>Passive allocation</h2>
                     <div class="passive-summary">
-                      @for (t of passiveTags(); track t[0]) { <span class="tag"><b>{{ t[1] }}</b> {{ t[0] }}</span> }
+                      @for (t of passiveTags(); track t[0]) { <mat-chip><b>{{ t[1] }}</b> {{ t[0] }}</mat-chip> }
                     </div>
                     @for (g of passiveGroups(); track g[0]) {
                       <div class="hashgroup">
                         <h3>{{ g[0] }}</h3>
                         <div class="hashgrid">
-                          @for (v of g[1]; track v) { <span class="hash">{{ v }}</span> }
+                          @for (v of g[1]; track v) { <mat-chip class="hash">{{ v }}</mat-chip> }
                           @if (!g[1].length) { <span class="sub">None</span> }
                         </div>
                       </div>
@@ -200,27 +215,27 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                     <div class="hashgroup">
                       <h3>Node overrides</h3>
                       <div class="hashgrid">
-                        @for (o of overrideList(); track o) { <span class="hash">{{ o }}</span> }
+                        @for (o of overrideList(); track o) { <mat-chip class="hash">{{ o }}</mat-chip> }
                         @if (!overrideList().length) { <span class="sub">None</span> }
                       </div>
                     </div>
                     <div class="notice">The character API returns allocated node hashes and specialisation data, but not derived stats or full passive-node descriptions. Hashes are shown exactly as returned.</div>
-                  </div>
+                  </mat-card>
                 </section>
               }
               @case ('history') {
                 <section class="pane active">
-                  <div class="frame panel">
-                    <h2 class="title">Character progression</h2>
+                  <mat-card class="panel">
+                    <h2 mat-card-title>Character progression</h2>
                     <app-spark [history]="svc.history()" />
                     <div class="sub" style="margin-top:14px">Snapshots are recorded locally when the character's XP, level, or equipped items change.</div>
-                  </div>
+                  </mat-card>
                 </section>
               }
               @case ('leagues') {
                 <section class="pane active">
-                  <div class="frame panel">
-                    <h2 class="title">Available leagues</h2>
+                  <mat-card class="panel">
+                    <h2 mat-card-title>Available leagues</h2>
                     @if (svc.leaguesNotice()) { <div class="notice">{{ svc.leaguesNotice() }}</div> }
                     @for (l of leagues(); track l) {
                       <div class="league-row" [class.current]="l === ch()?.league">
@@ -228,30 +243,30 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                         <span>{{ l === ch()?.league ? 'Current character league' : '' }}</span>
                       </div>
                     } @empty { <div class="empty">No league data returned.</div> }
-                  </div>
+                  </mat-card>
                 </section>
               }
               @case ('raw') {
                 <section class="pane active">
-                  <div class="frame panel">
-                    <h2 class="title">Available account API fields</h2>
+                  <mat-card class="panel">
+                    <h2 mat-card-title>Available account API fields</h2>
                     <p class="sub">Configured account reads: <code>GET /profile</code>, <code>GET /character/poe2</code>, <code>GET /character/poe2/{{ '{' }}name{{ '}' }}</code>, and <code>GET /account/leagues/poe2</code>. League data appears after you re-link and approve <code>account:leagues</code>. OAuth tokens stay on the local server.</p>
                     <div class="cols">
                       <div>
-                        <h3 class="title">Character fields</h3>
+                        <h3 mat-card-title>Character fields</h3>
                         <table class="data-table">
                           @for (r of fieldRows(); track r[0]) { <tr><th>{{ r[0] }}</th><td>{{ r[1] }}</td></tr> }
                         </table>
                       </div>
                     </div>
-                    <h3 class="title" style="margin-top:18px">Account profile</h3>
+                    <h3 mat-card-title style="margin-top:18px">Account profile</h3>
                     <pre class="raw-json">{{ svc.status()?.profile ? (svc.status()?.profile | json) : '—' }}</pre>
                     <details style="margin-top:14px">
                       <summary class="sub" style="cursor:pointer">Show complete character API response</summary>
                       <pre class="raw-json">{{ ch() | json }}</pre>
                     </details>
                     <div class="notice" style="margin-top:12px">The official character endpoint does not provide calculated life, mana, energy shield, resistances, attribute totals, DPS, or defenses. This tracker does not invent those numbers. Account profile currently provides only basic public profile fields.</div>
-                  </div>
+                  </mat-card>
                 </section>
               }
             }
