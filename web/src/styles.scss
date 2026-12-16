@@ -292,10 +292,29 @@ mat-card.hero {
 .itemname {
   color: var(--rc);
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-size: 14px;
+  line-height: 1.25;
+}
+.item .mat-expansion-panel-header {
+  min-height: 64px;
+  height: auto;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.item .mat-expansion-panel-header-title {
+  flex: 2 1 0;
+  min-width: 0;
+}
+.item .mat-expansion-panel-header-description {
+  flex: 1 1 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  min-width: 0;
+  overflow: visible;
+  text-overflow: clip;
 }
 mat-expansion-panel-header {
   padding: 0 10px;
