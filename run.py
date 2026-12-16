@@ -76,7 +76,7 @@ def run_dev(npm):
         time.sleep(0.3)
         if backend.poll() is not None:
             raise RuntimeError("Python server failed to start. Check that ports 8090 and 8080 are free.")
-        frontend = start_process([npm, "run", "start"], WEB)
+        frontend = start_process([npm, "run", "serve"], WEB)
         print("Open http://127.0.0.1:4200/ for hot reload and Angular DevTools.", flush=True)
         print("Press Ctrl+C to stop both servers.", flush=True)
         while True:

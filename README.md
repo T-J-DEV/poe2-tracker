@@ -107,8 +107,9 @@ This tracker shows what is returned and never invents the rest.
 
 ## Development
 
-Run `python3 run.py dev` from the repository root (`python run.py dev` on
-Windows), then open http://127.0.0.1:4200. Angular CLI serves a development
+Run `npm start` from `web/`.
+You can also run `python3 run.py dev` from the repository root
+(`python run.py dev` on Windows). Angular CLI serves a development
 build with source maps and live reload, so the Angular DevTools browser
 extension can inspect components and injectors. The Python API and OAuth
 callback run alongside it; the dev server proxies `/api` and `/auth` to 8090.
@@ -118,9 +119,11 @@ need ports 8090 and 8080.
 
 Angular CLI compiles `web/src/styles.scss`, including the Material dark theme.
 For manual control, start the Python server from the repository root and run
-`npm start` in `web/` in another terminal. Set `POE2_DEV=1` for the Python server
+`npm run serve` in `web/` in another terminal. Set `POE2_DEV=1` for the Python server
 if you want the OAuth callback tab to return to 4200. Run `npm ci` in `web/`
 first. For a standalone build, use `npm run build` in `web/` and open 8090.
+
+Run `npm run format:check` or `npm run format` to check or format the frontend with Prettier.
 
 The launcher checks `web/package-lock.json` and `web/package.json` before each
 run and reruns `npm ci` when they change. `web/node_modules`, `web/dist`, and
