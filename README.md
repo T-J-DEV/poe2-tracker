@@ -21,8 +21,8 @@ GGG API. Angular 22 frontend, Python server that handles OAuth, caching, and rat
   shown exactly as the API returns them.
 - **History.** Local SQLite snapshots of XP, level, and gear taken when they change,
   charted as an XP sparkline.
-- **Leagues and API archive.** Account leagues with your current one marked, plus the
-  full raw character response as expandable JSON.
+- **API archive.** The full raw character response as expandable JSON, plus account
+  leagues with your current one marked when the client's scope allows.
 - **Rate-limit aware.** GGG throttling headers are honored; cached data stays visible
   with its age instead of blanking the page.
 - **Responsive.** Dark data-workbench styling that holds from ultrawide down to phone.
@@ -60,8 +60,11 @@ own logged-in browser session; the app shows a copyable link if the popup is blo
 
 - UI: http://127.0.0.1:8090 · OAuth callback: http://127.0.0.1:8080/callback
 - All state lives in `data/` (tokens, SQLite history, API cache). Gitignored.
-- The public client `dillapoe2stat` requests `account:profile account:characters
-  account:leagues`. It has no secret; GGG currently accepts no new app registrations.
+- The public client `dillapoe2stat` requests `account:profile account:characters`.
+  It has no secret; GGG currently accepts no new app registrations. The client is not
+  registered for `account:leagues`, so requesting it makes GGG reject the whole
+  authorize request ("An unsupported scope was requested"); the Leagues pane therefore
+  degrades to an explanatory notice and character data is unaffected.
 - If the access token expires without a refresh token, the app shows Connect again.
   Re-linking is a one-click consent in your browser.
 

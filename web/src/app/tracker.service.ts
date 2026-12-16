@@ -22,7 +22,7 @@ export class TrackerService {
   readonly leaguesNotice = computed<string | null>(() => {
     const s = this.status();
     if (!s) return null;
-    if (s.scope_required) return 'Re-link to approve the account:leagues scope. Existing cached character data remains available.';
+    if (s.scope_required) return 'This app\'s GGG client is not registered for the account:leagues scope, so account leagues cannot be loaded. Character data is unaffected.';
     if (s.leagues_error) return s.leagues_error === 'http_404'
       ? 'GGG did not return the PoE2 account-leagues endpoint. Character data is still available.'
       : 'Account leagues are temporarily unavailable. Character data is still available.';
@@ -62,7 +62,7 @@ export class TrackerService {
   }
 
   async authorize(): Promise<void> {
-    if (!confirm('Authorization notice\n\nGGG cannot verify the authenticity of this public local app. Continue only if you trust it.\n\nThis app requests account:profile, account:characters, and account:leagues read scopes. It does not change game data.')) return;
+    if (!confirm('Authorization notice\n\nGGG cannot verify the authenticity of this public local app. Continue only if you trust it.\n\nThis app requests account:profile and account:characters read scopes. It does not change game data.')) return;
     const r = await this.get<{ url: string }>('/auth/start');
     this.authUrl.set(r.url);
     const w = window.open(r.url, '_blank');
