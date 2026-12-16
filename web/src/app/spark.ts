@@ -1,4 +1,4 @@
-import { Component, Input, computed } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { Snapshot, fmt } from './models';
 
 @Component({
@@ -21,10 +21,10 @@ import { Snapshot, fmt } from './models';
     <div class="history-note">{{ note() }}</div>`,
 })
 export class SparkComponent {
-  @Input({ required: true }) history: Snapshot[] = [];
+  readonly history = input.required<Snapshot[]>();
 
   private readonly xy = computed(() => {
-    const h = this.history;
+    const h = this.history();
     if (h.length < 2) return null;
     const W = 1000, H = 180, p = 10;
     const min = Math.min(...h.map(x => x.xp)), max = Math.max(...h.map(x => x.xp));
@@ -39,7 +39,7 @@ export class SparkComponent {
   readonly points = computed(() => (this.xy() ?? []).join(' '));
   readonly dots = computed(() => this.xy() ?? []);
   readonly note = computed(() => {
-    const h = this.history;
+    const h = this.history();
     if (h.length < 2) return h.length
       ? 'First snapshot recorded. Return after another session to build the progression chart.'
       : 'No snapshots recorded yet.';

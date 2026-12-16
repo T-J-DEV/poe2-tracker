@@ -68,6 +68,14 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
         </section>
       }
 
+      @if (!svc.authUrl() && svc.authNote()) {
+        <div class="notice" role="status">{{ svc.authNote() }}</div>
+      }
+
+      @if (!svc.status() && svc.error()) {
+        <div class="notice" role="alert">Unable to load account status ({{ svc.error() }}). Reload the page to retry.</div>
+      }
+
       @if (svc.status() && !svc.connected()) {
         <mat-card class="connect">
           <div class="brand">Connect your account</div>
@@ -99,6 +107,9 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
 
           @if (svc.rateLimitWait()) {
             <div class="freshness" role="status">GGG rate limit reached. Requests are paused; retry in {{ fmt(svc.rateLimitWait()) }} seconds.</div>
+          }
+          @if (svc.error()) {
+            <div class="notice" role="alert">Character data could not be refreshed ({{ svc.error() }}). Press Update to retry.</div>
           }
 
           @if (ch()) {
@@ -271,7 +282,7 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                 <section class="pane active">
                   <mat-card class="panel">
                     <h2 mat-card-title>Available account API fields</h2>
-                    <p class="sub">Configured account reads: <code>GET /profile</code>, <code>GET /character/poe2</code>, <code>GET /character/poe2/{{ '{' }}name{{ '}' }}</code>, and <code>GET /account/leagues/poe2</code>. League data appears after you re-link and approve <code>account:leagues</code>. OAuth tokens stay on the local server.</p>
+                    <p class="sub">Configured account reads: <code>GET /profile</code>, <code>GET /character/poe2</code>, <code>GET /character/poe2/{{ '{' }}name{{ '}' }}</code>, and <code>GET /account/leagues/poe2</code>. The GGG client is not registered for <code>account:leagues</code>, so re-linking cannot make account leagues available. OAuth tokens stay on the local server.</p>
                     <div class="cols">
                       <div>
                         <h3 mat-card-title>Character fields</h3>

@@ -48,15 +48,25 @@ account that authorized it. There is no public deep API for arbitrary characters
 
 ## Quick start
 
+Install Git, Python 3, and Node.js with npm. The tested versions are Python 3.14.9
+and Node.js 26.12.1. You do not need a Python package manager, API key, or any
+files from the original developer's computer.
+
 ```bash
 git clone https://github.com/T-J-DEV/poe2-tracker.git
 cd poe2-tracker
-cd web && npm install && npx ng build && cd ..
+cd web && npm ci && npm run build && cd ..
 python3 server.py
 ```
 
-Open http://127.0.0.1:8090 and click **Connect account**. Approval happens in your
-own logged-in browser session; the app shows a copyable link if the popup is blocked.
+Open http://127.0.0.1:8090 and click **Connect account**. Sign in to your own
+Path of Exile account in the authorization tab. If the browser blocks the tab,
+use the copyable link in the app. Leave the server running while you use it.
+
+If `npm ci` fails, check your Node.js version and network access to the npm
+registry. If the browser cannot connect, make sure ports 8090 and 8080 are free
+before starting the server. Build the Angular UI before starting the server;
+otherwise the server falls back to the older single-file page.
 
 - UI: http://127.0.0.1:8090 · OAuth callback: http://127.0.0.1:8080/callback
 - All state lives in `data/` (tokens, SQLite history, API cache). Gitignored.
@@ -70,9 +80,10 @@ own logged-in browser session; the app shows a copyable link if the popup is blo
 
 ## Windows 11
 
-Dependencies (the server is stdlib Python, so nothing else is needed at runtime):
+Dependencies (the server is stdlib Python, so nothing else is needed at runtime).
+The versions below were tested on Linux; the Windows commands use the same tools.
 
-| Tool | Needed for | Tested with | Download |
+| Tool | Needed for | Version tested on Linux | Download |
 |------|-----------|-------------|----------|
 | Python 3 | server + OAuth proxy | 3.14.9 | https://www.python.org/downloads/ |
 | Node.js + npm | building the Angular UI | v26.12.1 / npm 12.2.2 | https://nodejs.org/ |
@@ -84,7 +95,10 @@ In the Python installer, tick **Add python.exe to PATH**. On Windows the command
 ```powershell
 git clone https://github.com/T-J-DEV/poe2-tracker.git
 cd poe2-tracker
-cd web; npm install; npx ng build; cd ..
+cd web
+npm.cmd ci
+npm.cmd run build
+cd ..
 python server.py
 ```
 
@@ -103,7 +117,9 @@ This tracker shows what is returned and never invents the rest.
 - Tested on Linux with Python 3.14.9, Node 26.12.1, and Git 2.53.0.
 - Rebuild the UI after changes: `cd web && npx ng build`. The server picks up
   `web/dist/web/browser` on the next request.
-- The Python server has no dependencies. The Angular app uses the Angular CLI.
+- Angular CLI compiles `web/src/styles.scss` during `npm run build`. That file
+  generates the Angular Material dark theme and the tracker layout; no Sass
+  command or external stylesheet is needed.
 - `web/node_modules`, `web/dist`, and `data/` are gitignored.
 - The legacy single-file UI remains at `index.html` and is served when no Angular
   build is present.

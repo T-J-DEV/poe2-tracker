@@ -23,9 +23,11 @@ import sqlite3
 import subprocess
 import email.utils
 import threading
+import tempfile
 import time
 import urllib.parse
 import urllib.request
+from typing import Any
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 WEB_DIST = os.path.join(BASE, "web", "dist", "web", "browser")
@@ -60,11 +62,37 @@ update_cache_lock = threading.Lock()
 
 state_lock = threading.Lock()
 oauth_pending = {}     # {verifier, state, started_at}
-char_cache = {"ts": 0, "data": None}
+char_cache: dict[str, Any] = {"ts": 0, "data": None}
 profile_cache = {"ts": 0, "data": None}
-api_cache_lock = threading.Lock()
+api_cache_lock = threading.RLock()
+account_generation = 0
+token_lock = threading.RLock()
 rate_limit_lock = threading.Lock()
 rate_limit_until = 0.0
+
+
+def prepare_data_dir():
+    os.makedirs(DATA_DIR, mode=0o700, exist_ok=True)
+    if os.name == "posix":
+        os.chmod(DATA_DIR, 0o700)
+        for path in (TOKENS_FILE, CACHE_FILE, DB_FILE, TOKENS_FILE + ".tmp", CACHE_FILE + ".tmp"):
+            if os.path.islink(path):
+                raise OSError(f"Refusing symlink in private storage: {path}")
+            if os.path.isfile(path):
+                os.chmod(path, 0o600)
+
+
+def _save_private_json(path, value, **kwargs):
+    prepare_data_dir()
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=DATA_DIR, prefix=".tracker-", delete=False) as f:
+            tmp = f.name
+            json.dump(value, f, **kwargs)
+        os.replace(tmp, path)
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def load_api_cache():
@@ -79,41 +107,58 @@ def load_api_cache():
 def save_api_cache(**updates):
     """Keep the last successful read so brief GGG throttles don't blank the UI."""
     with api_cache_lock:
-        os.makedirs(DATA_DIR, exist_ok=True)
         cache = load_api_cache()
         cache.update(updates)
         cache["updated_at"] = time.time()
         if "roster" in updates:
             cache["roster_updated_at"] = cache["updated_at"]
+        if "profile" in updates:
+            cache["profile_updated_at"] = cache["updated_at"]
         if "characters" in updates:
             cache["characters_updated_at"] = cache["updated_at"]
         if "leagues" in updates:
             cache["leagues_updated_at"] = cache["updated_at"]
-        tmp = CACHE_FILE + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(cache, f, separators=(",", ":"))
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, CACHE_FILE)
+        _save_private_json(CACHE_FILE, cache, separators=(",", ":"))
 
 
 # ---------------------------------------------------------------- storage ---
 
 def db():
-    conn = sqlite3.connect(DB_FILE)
-    conn.execute(
-        """CREATE TABLE IF NOT EXISTS snapshots (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            char TEXT NOT NULL,
-            ts INTEGER NOT NULL,
-            level INTEGER NOT NULL,
-            xp INTEGER NOT NULL,
-            gear_hash TEXT NOT NULL,
-            gear_count INTEGER NOT NULL,
-            summary TEXT NOT NULL
-        )"""
-    )
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_snap_char ON snapshots(char, ts)")
-    return conn
+    with api_cache_lock:
+        prepare_data_dir()
+        if not os.path.exists(DB_FILE):
+            try:
+                fd = os.open(DB_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                os.close(fd)
+            except FileExistsError:
+                pass
+        conn = sqlite3.connect(DB_FILE)
+        try:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS snapshots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    account TEXT,
+                    char TEXT NOT NULL,
+                    ts INTEGER NOT NULL,
+                    level INTEGER NOT NULL,
+                    xp INTEGER NOT NULL,
+                    gear_hash TEXT NOT NULL,
+                    gear_count INTEGER NOT NULL,
+                    summary TEXT NOT NULL
+                )"""
+            )
+            if "account" not in {row[1] for row in conn.execute("PRAGMA table_info(snapshots)")}:
+                conn.execute("ALTER TABLE snapshots ADD COLUMN account TEXT")
+                profile = load_api_cache().get("profile") or {}
+                account = profile.get("uuid") if load_tokens() else None
+                if account:
+                    conn.execute("UPDATE snapshots SET account=? WHERE account IS NULL", (account,))
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_snap_account_char ON snapshots(account, char, ts)")
+            conn.commit()
+            return conn
+        except BaseException:
+            conn.close()
+            raise
 
 
 def load_tokens():
@@ -125,12 +170,8 @@ def load_tokens():
 
 
 def save_tokens(t):
-    os.makedirs(DATA_DIR, exist_ok=True)
-    tmp = TOKENS_FILE + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(t, f, indent=1)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, TOKENS_FILE)
+    with token_lock:
+        _save_private_json(TOKENS_FILE, t, indent=1)
 
 
 def _header_values(headers, name):
@@ -185,6 +226,9 @@ def rate_limit_wait(now=None):
 
 def record_snapshot(name, char):
     """Store a snapshot row when something meaningful changed."""
+    account = (get_profile() or {}).get("uuid")
+    if not account:
+        return
     equipment = char.get("equipment") or []
     skills = char.get("skills") or []
     gear_hash = hashlib.sha256(
@@ -203,15 +247,15 @@ def record_snapshot(name, char):
     conn = db()
     try:
         row = conn.execute(
-            "SELECT level, xp, gear_hash, ts FROM snapshots WHERE char=? ORDER BY ts DESC LIMIT 1",
-            (name,),
+            "SELECT level, xp, gear_hash, ts FROM snapshots WHERE account=? AND char=? ORDER BY ts DESC LIMIT 1",
+            (account, name),
         ).fetchone()
         if row and row[0] == char.get("level") and row[1] == char.get("experience") and row[2] == gear_hash:
-            conn.execute("UPDATE snapshots SET ts=? WHERE char=? AND ts=?", (now, name, row[3]))
+            conn.execute("UPDATE snapshots SET ts=? WHERE account=? AND char=? AND ts=?", (now, account, name, row[3]))
         else:
             conn.execute(
-                "INSERT INTO snapshots (char, ts, level, xp, gear_hash, gear_count, summary) VALUES (?,?,?,?,?,?,?)",
-                (name, now, char.get("level") or 0, char.get("experience") or 0,
+                "INSERT INTO snapshots (account, char, ts, level, xp, gear_hash, gear_count, summary) VALUES (?,?,?,?,?,?,?,?)",
+                (account, name, now, char.get("level") or 0, char.get("experience") or 0,
                  gear_hash, len(equipment), summary),
             )
         conn.commit()
@@ -248,35 +292,37 @@ def http_json(url, data=None, headers=None, method=None):
 
 def ensure_token():
     """Return a valid access token, refreshing if needed. None if not linked."""
-    t = load_tokens()
-    if not t:
-        return None
-    if t.get("expires_at", 0) - 120 > time.time():
-        return t["access_token"]
-    if not t.get("refresh_token"):
-        return None
-    try:
-        resp = http_json(
-            f"{WWW}/oauth/token",
-            data={
-                "client_id": CLIENT_ID,
-                "grant_type": "refresh_token",
-                "refresh_token": t["refresh_token"],
-                "scope": t.get("scope") or LEGACY_SCOPES,
-            },
-        )
-        if "access_token" not in resp:
+    with token_lock:
+        t = load_tokens()
+        if not t:
             return None
-        t = {
-            "access_token": resp["access_token"],
-            "refresh_token": resp.get("refresh_token", t["refresh_token"]),
-            "expires_at": time.time() + resp.get("expires_in", 36000),
-            "scope": resp.get("scope") or t.get("scope") or LEGACY_SCOPES,
-        }
-        save_tokens(t)
-        return t["access_token"]
-    except Exception:
-        return None
+        if t.get("expires_at", 0) - 120 > time.time():
+            return t["access_token"]
+        if not t.get("refresh_token"):
+            return None
+        try:
+            resp = http_json(
+                f"{WWW}/oauth/token",
+                data={
+                    "client_id": CLIENT_ID,
+                    "grant_type": "refresh_token",
+                    "refresh_token": t["refresh_token"],
+                    "scope": t.get("scope") or LEGACY_SCOPES,
+                },
+            )
+            if "access_token" not in resp:
+                return None
+            t = {
+                "access_token": resp["access_token"],
+                "refresh_token": resp.get("refresh_token", t["refresh_token"]),
+                "expires_at": time.time() + resp.get("expires_in", 36000),
+                "scope": resp.get("scope") or t.get("scope") or LEGACY_SCOPES,
+                "linked_at": t.get("linked_at", 0),
+            }
+            save_tokens(t)
+            return t["access_token"]
+        except Exception:
+            return None
 
 
 def ggg_get(path):
@@ -349,100 +395,130 @@ def get_update_status(force=False):
 
 def get_characters(force=False):
     with state_lock:
-        if not force and char_cache["data"] and time.time() - char_cache["ts"] < CHAR_TTL:
+        if not force and char_cache["data"] is not None and time.time() - char_cache["ts"] < CHAR_TTL:
             return char_cache["data"], None
-    data, err = ggg_get("/character/poe2")
-    if err:
-        cached = char_cache["data"] or load_api_cache().get("roster")
-        return cached, err
-    chars = [
-        {
-            "name": c.get("name"),
-            "class": c.get("class"),
-            "level": c.get("level"),
-            "experience": c.get("experience"),
-            "league": c.get("league"),
-            "id": c.get("id"),
-        }
-        for c in (data or {}).get("characters", [])
-    ]
-    char_cache["ts"] = time.time()
-    char_cache["data"] = chars
-    save_api_cache(roster=chars)
-    return chars, None
+        data, err = ggg_get("/character/poe2")
+        if err:
+            cached = char_cache["data"] if char_cache["data"] is not None else load_api_cache().get("roster")
+            return cached, err
+        if not isinstance(data, dict) or not isinstance(data.get("characters"), list) or any(
+            not isinstance(c, dict) for c in data["characters"]
+        ):
+            cached = char_cache["data"] if char_cache["data"] is not None else load_api_cache().get("roster")
+            return cached, "invalid_response"
+        chars = [
+            {
+                "name": c.get("name"),
+                "class": c.get("class"),
+                "level": c.get("level"),
+                "experience": c.get("experience"),
+                "league": c.get("league"),
+                "id": c.get("id"),
+            }
+            for c in data["characters"]
+        ]
+        char_cache["ts"] = time.time()
+        char_cache["data"] = chars
+        save_api_cache(roster=chars)
+        return chars, None
 
 
 def get_leagues():
-    cache = load_api_cache()
-    token = load_tokens() or {}
-    granted = (token.get("scope") or LEGACY_SCOPES).split()
-    if "account:leagues" not in granted:
-        if not cache.get("leagues_scope_missing"):
-            save_api_cache(leagues_scope_missing=True)
-        return None, "scope_required"
-    if cache.get("leagues_scope_missing"):
-        return None, "scope_required"
-    now = time.time()
-    retry_at = cache.get("leagues_retry_at", 0)
-    if cache.get("leagues_error") and now < retry_at:
-        return cache.get("leagues"), cache["leagues_error"]
-    if "leagues" in cache and now - cache.get("leagues_updated_at", 0) < LEAGUES_TTL:
-        return cache.get("leagues"), None
+    with api_cache_lock:
+        generation = account_generation
+        cache = load_api_cache()
+        token = load_tokens() or {}
+        granted = (token.get("scope") or LEGACY_SCOPES).split()
+        if "account:leagues" not in granted:
+            if not cache.get("leagues_scope_missing"):
+                save_api_cache(leagues_scope_missing=True)
+            return None, "scope_required"
+        if cache.get("leagues_scope_missing"):
+            return None, "scope_required"
+        now = time.time()
+        retry_at = cache.get("leagues_retry_at", 0)
+        if cache.get("leagues_error") and now < retry_at:
+            return cache.get("leagues"), cache["leagues_error"]
+        if "leagues" in cache and now - cache.get("leagues_updated_at", 0) < LEAGUES_TTL:
+            return cache.get("leagues"), None
 
     data, err = ggg_get("/account/leagues/poe2")
-    if err == "http_403":
-        save_api_cache(leagues_scope_missing=True, leagues_error=err, leagues_retry_at=now + LEAGUES_TTL)
-        return None, "scope_required"
-    if err:
-        if err != "http_429":
-            delay = LEAGUES_TTL if err in ("http_400", "http_404") else 60
-            save_api_cache(leagues_error=err, leagues_retry_at=now + delay)
-        return cache.get("leagues"), err
+    with api_cache_lock:
+        if generation != account_generation:
+            return None, "account_changed"
+        if err == "http_403":
+            save_api_cache(leagues_scope_missing=True, leagues_error=err, leagues_retry_at=now + LEAGUES_TTL)
+            return None, "scope_required"
+        if err:
+            if err != "http_429":
+                delay = LEAGUES_TTL if err in ("http_400", "http_404") else 60
+                save_api_cache(leagues_error=err, leagues_retry_at=now + delay)
+            return cache.get("leagues"), err
 
-    leagues = data.get("leagues", data) if isinstance(data, dict) else data
-    save_api_cache(leagues=leagues, leagues_scope_missing=False, leagues_error=None, leagues_retry_at=0)
-    return leagues, None
+        leagues = data.get("leagues", data) if isinstance(data, dict) else data
+        save_api_cache(leagues=leagues, leagues_scope_missing=False, leagues_error=None, leagues_retry_at=0)
+        return leagues, None
 
 
 def get_character(name, force=False):
     """Return cached or current details, preserving the last successful copy."""
-    cache = load_api_cache()
-    characters = cache.get("characters") or {}
-    character = characters.get(name)
-    timestamps = cache.get("character_timestamps") or {}
-    cached_at = timestamps.get(name) or cache.get("characters_updated_at")
-    if character and cached_at and not force and time.time() - cached_at < CHARACTER_TTL:
-        return character, None, cached_at
+    with api_cache_lock:
+        generation = account_generation
+        cache = load_api_cache()
+        characters = cache.get("characters") or {}
+        character = characters.get(name)
+        timestamps = cache.get("character_timestamps") or {}
+        cached_at = timestamps.get(name) or cache.get("characters_updated_at")
+        if character and cached_at and not force and time.time() - cached_at < CHARACTER_TTL:
+            return character, None, cached_at
 
     data, err = ggg_get("/character/poe2/" + urllib.parse.quote(name, safe=""))
-    if err:
-        return character, err, cached_at
-    character = (data or {}).get("character")
-    if not character:
-        return None, "not_found", None
+    with api_cache_lock:
+        if generation != account_generation:
+            return None, "account_changed", None
+        if err:
+            return character, err, cached_at
+        if not isinstance(data, dict) or "_raw" in data:
+            return character, "invalid_response", cached_at
+        detail = data.get("character")
+        if detail is not None and not isinstance(detail, dict):
+            return character, "invalid_response", cached_at
+        character = detail
+        if not character:
+            return None, "not_found", None
 
-    record_snapshot(name, character)
-    characters[name] = character
-    timestamps[name] = time.time()
-    save_api_cache(characters=characters, character_timestamps=timestamps)
-    return character, None, timestamps[name]
+        record_snapshot(name, character)
+        cache = load_api_cache()
+        characters = cache.get("characters") or {}
+        timestamps = cache.get("character_timestamps") or {}
+        characters[name] = character
+        timestamps[name] = time.time()
+        save_api_cache(characters=characters, character_timestamps=timestamps)
+        return character, None, timestamps[name]
 
 
 def get_profile():
-    if profile_cache["data"] and time.time() - profile_cache["ts"] < PROFILE_TTL:
-        return profile_cache["data"]
-    cached_profile = load_api_cache().get("profile")
-    if cached_profile:
-        profile_cache["ts"] = time.time()
-        profile_cache["data"] = cached_profile
-        return cached_profile
+    with api_cache_lock:
+        generation = account_generation
+        if profile_cache["data"] and time.time() - profile_cache["ts"] < PROFILE_TTL:
+            return profile_cache["data"]
+        cache = load_api_cache()
+        cached_profile = cache.get("profile")
+        cached_at = cache.get("profile_updated_at", 0)
+        if cached_profile and time.time() - cached_at < PROFILE_TTL:
+            profile_cache["ts"] = cached_at
+            profile_cache["data"] = cached_profile
+            return cached_profile
     data, err = ggg_get("/profile")
-    if not err and isinstance(data, dict):
-        profile_cache["ts"] = time.time()
-        profile_cache["data"] = data
-        save_api_cache(profile={k: data[k] for k in ("name", "accountName", "locale", "uuid") if k in data})
-        return data
-    return profile_cache["data"] or load_api_cache().get("profile")
+    with api_cache_lock:
+        if generation != account_generation:
+            return None
+        if not err and isinstance(data, dict) and "_raw" not in data:
+            profile_cache["ts"] = time.time()
+            profile_cache["data"] = data
+            save_api_cache(profile={k: data[k] for k in ("name", "accountName", "locale", "uuid") if k in data})
+            return data
+        return profile_cache["data"] or cached_profile
 
 
 # ---------------------------------------------------------------- oauth ----
@@ -468,6 +544,7 @@ def start_oauth():
 
 
 def exchange_code(code):
+    global account_generation
     pending = dict(oauth_pending)
     pending_state = pending.get("state")
     if not pending_state:
@@ -496,17 +573,26 @@ def exchange_code(code):
             }
         if "access_token" not in resp:
             return resp
-        save_tokens(
-            {
-                "access_token": resp["access_token"],
-                "refresh_token": resp.get("refresh_token"),
-                "expires_at": time.time() + resp.get("expires_in", 36000),
-                "linked_at": time.time(),
-                "scope": resp.get("scope") or SCOPES,
-            }
-        )
-        char_cache["ts"] = 0
-        save_api_cache(leagues_scope_missing=False, leagues_error=None, leagues_retry_at=0)
+        with state_lock, api_cache_lock:
+            if os.path.exists(DB_FILE):
+                conn = db()  # Bind legacy rows before discarding the previous account's profile.
+                conn.close()
+            save_api_cache(
+                roster=None, characters={}, character_timestamps={}, profile=None,
+                leagues=None, leagues_scope_missing=False, leagues_error=None, leagues_retry_at=0,
+            )
+            save_tokens(
+                {
+                    "access_token": resp["access_token"],
+                    "refresh_token": resp.get("refresh_token"),
+                    "expires_at": time.time() + resp.get("expires_in", 36000),
+                    "linked_at": time.time(),
+                    "scope": resp.get("scope") or SCOPES,
+                }
+            )
+            account_generation += 1
+            char_cache.update(ts=0, data=None)
+            profile_cache.update(ts=0, data=None)
         return resp
     finally:
         if oauth_pending.get("state") == pending_state:
@@ -514,6 +600,19 @@ def exchange_code(code):
 
 
 # --------------------------------------------------------------- server ----
+
+def dist_file(path):
+    root = os.path.realpath(WEB_DIST)
+    return os.path.commonpath((root, os.path.realpath(path))) == root and os.path.isfile(path)
+
+
+def valid_local_host(handler):
+    hosts = handler.headers.get_all("Host", [])
+    return len(hosts) == 1 and hosts[0].lower() in (
+        f"127.0.0.1:{handler.server.server_port}",
+        f"localhost:{handler.server.server_port}",
+    )
+
 
 class UIHandler(http.server.BaseHTTPRequestHandler):
     server_version = "PoE2Tracker/1.0"
@@ -531,6 +630,9 @@ class UIHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if not valid_local_host(self):
+            self.send_error(400, "Invalid Host")
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
@@ -538,10 +640,13 @@ class UIHandler(http.server.BaseHTTPRequestHandler):
         if path in ("/", "/index.html") or not path.startswith(("/api/", "/auth/")):
             rel = path.lstrip("/") or "index.html"
             candidate = os.path.normpath(os.path.join(WEB_DIST, rel))
-            if not candidate.startswith(WEB_DIST) or not os.path.isfile(candidate):
+            if not dist_file(candidate):
                 candidate = os.path.join(WEB_DIST, "index.html")
-            if not os.path.isfile(candidate):
+            if not dist_file(candidate):
                 candidate = os.path.join(BASE, "index.html")
+            if not os.path.isfile(candidate):
+                self.send_error(404)
+                return
             with open(candidate, "rb") as f:
                 body = f.read()
             ctype = {
@@ -611,12 +716,17 @@ class UIHandler(http.server.BaseHTTPRequestHandler):
 
         elif path == "/api/history":
             name = (qs.get("name") or [""])[0]
-            conn = db()
-            rows = conn.execute(
-                "SELECT ts, level, xp, gear_count, summary FROM snapshots WHERE char=? ORDER BY ts ASC",
-                (name,),
-            ).fetchall()
-            conn.close()
+            with api_cache_lock:
+                account = (get_profile() or {}).get("uuid") if load_tokens() else None
+                conn = db()
+                try:
+                    rows = conn.execute(
+                        "SELECT ts, level, xp, gear_count, summary FROM snapshots "
+                        "WHERE account=? AND char=? ORDER BY ts ASC",
+                        (account, name),
+                    ).fetchall() if account else []
+                finally:
+                    conn.close()
             return self.send_json(
                 {"history": [{"ts": r[0], "level": r[1], "xp": r[2], "gearCount": r[3],
                               "summary": json.loads(r[4])} for r in rows]}
@@ -642,6 +752,9 @@ class CallbackHandler(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if not valid_local_host(self):
+            self.send_error(400, "Invalid Host")
+            return
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
         target = f"http://127.0.0.1:{UI_PORT}/"
@@ -650,7 +763,10 @@ class CallbackHandler(http.server.BaseHTTPRequestHandler):
             return
         returned_state = (qs.get("state") or [""])[0]
         expected_state = oauth_pending.get("state", "")
-        if not expected_state or not secrets.compare_digest(returned_state, expected_state):
+        expired = time.time() - oauth_pending.get("started_at", 0) > 600
+        if not expected_state or expired or not secrets.compare_digest(returned_state, expected_state):
+            if expired:
+                oauth_pending.clear()
             target += "?error=state_mismatch"
         elif "error" in qs:
             oauth_pending.clear()
@@ -676,7 +792,7 @@ class ThreadingServer(http.server.ThreadingHTTPServer):
 
 
 def main():
-    os.makedirs(DATA_DIR, exist_ok=True)
+    prepare_data_dir()
     cb = ThreadingServer(("127.0.0.1", CB_PORT), CallbackHandler)
     threading.Thread(target=cb.serve_forever, daemon=True).start()
     print(f"callback on http://127.0.0.1:{CB_PORT}/callback", flush=True)
