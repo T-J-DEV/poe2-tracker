@@ -1,5 +1,5 @@
 import { Injectable, signal, computed } from '@angular/core';
-import { Character, CharacterResponse, Snapshot, Status } from './models';
+import { Character, CharacterResponse, Snapshot, Status, UpdateStatus } from './models';
 
 const SELECT_KEY = 'poe2tr.sel';
 
@@ -14,11 +14,21 @@ export class TrackerService {
   readonly pane = signal('overview');
   readonly authUrl = signal<string | null>(null);
   readonly authNote = signal('');
+  readonly updateStatus = signal<UpdateStatus | null>(null);
   readonly error = signal<string | null>(null);
 
   readonly characters = computed(() => this.status()?.characters ?? []);
   readonly connected = computed(() => !!this.status()?.connected);
   readonly rateLimitWait = computed(() => this.status()?.rate_limit_wait ?? 0);
+
+  async checkForUpdates(force = false): Promise<void> {
+    try {
+      const status = await this.get<UpdateStatus>('/api/updates' + (force ? '?force=1' : ''));
+      this.updateStatus.set(status);
+    } catch {
+      this.updateStatus.set({ state: 'unknown', behind_by: 0, checked_at: Math.floor(Date.now() / 1000), url: 'https://github.com/T-J-DEV/poe2-tracker/commits/main' });
+    }
+  }
   readonly leaguesNotice = computed<string | null>(() => {
     const s = this.status();
     if (!s) return null;

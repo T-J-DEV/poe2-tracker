@@ -41,6 +41,10 @@ export interface CharacterResponse {
   character?: Character; cached?: boolean; cached_at?: number; error?: string; rate_limit_wait?: number;
 }
 export interface Snapshot { ts: number; level: number; xp: number; gearCount: number; summary: Record<string, unknown> }
+export type UpdateStatus =
+  | { state: 'current'; behind_by: 0; checked_at: number; url: string }
+  | { state: 'behind'; behind_by: number; checked_at: number; url: string }
+  | { state: 'local-ahead' | 'diverged' | 'unknown'; behind_by: 0; checked_at: number; url: string };
 
 export function fmt(n: number | null | undefined): string { return (n ?? 0).toLocaleString('en-US'); }
 

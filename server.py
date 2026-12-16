@@ -20,6 +20,7 @@ import json
 import os
 import secrets
 import sqlite3
+import subprocess
 import email.utils
 import threading
 import time
@@ -51,6 +52,11 @@ CHAR_TTL = 30          # seconds before re-fetching the character list
 CHARACTER_TTL = 30     # seconds before re-fetching a character detail
 LEAGUES_TTL = 3600     # seconds before refreshing account leagues
 PROFILE_TTL = 3600     # account profile rarely changes
+UPDATE_CHECK_TTL = 900  # seconds between anonymous GitHub comparisons
+GITHUB_COMPARE_URL = "https://api.github.com/repos/T-J-DEV/poe2-tracker/compare/{base}...main"
+update_cache_at = 0.0
+update_cache_data = None
+update_cache_lock = threading.Lock()
 
 state_lock = threading.Lock()
 oauth_pending = {}     # {verifier, state, started_at}
@@ -285,6 +291,60 @@ def ggg_get(path):
         return None, f"http_{e.code}"
     except Exception as e:
         return None, str(e)[:200]
+
+
+def get_update_status(force=False):
+    """Compare this checkout's HEAD with the public repository's main branch."""
+    global update_cache_at, update_cache_data
+    now = time.time()
+    with update_cache_lock:
+        if not force and update_cache_data and now - update_cache_at < UPDATE_CHECK_TTL:
+            return update_cache_data
+
+        try:
+            local_sha = subprocess.run(
+                ["git", "rev-parse", "--verify", "HEAD"], cwd=BASE,
+                capture_output=True, text=True, timeout=3, check=True,
+            ).stdout.strip()
+            if len(local_sha) != 40 or any(c not in "0123456789abcdef" for c in local_sha.lower()):
+                raise ValueError("invalid local revision")
+            request = urllib.request.Request(
+                GITHUB_COMPARE_URL.format(base=local_sha),
+                headers={"Accept": "application/vnd.github+json", "User-Agent": "PoE2Tracker"},
+            )
+            with urllib.request.urlopen(request, timeout=5) as response:
+                comparison = json.loads(response.read().decode("utf-8"))
+
+            relation = comparison.get("status")
+            ahead_by = comparison.get("ahead_by")
+            if relation == "identical":
+                state, behind_by = "current", 0
+            elif relation == "ahead" and isinstance(ahead_by, int):
+                state, behind_by = "behind", ahead_by
+            elif relation == "behind":
+                state, behind_by = "local-ahead", 0
+            elif relation == "diverged":
+                state, behind_by = "diverged", 0
+            else:
+                raise ValueError("unexpected GitHub comparison response")
+            data = {
+                "state": state,
+                "behind_by": behind_by,
+                "local_sha": local_sha,
+                "checked_at": int(now),
+                "url": "https://github.com/T-J-DEV/poe2-tracker/commits/main",
+            }
+        except Exception:
+            data = {
+                "state": "unknown",
+                "behind_by": 0,
+                "checked_at": int(now),
+                "url": "https://github.com/T-J-DEV/poe2-tracker/commits/main",
+            }
+
+        update_cache_at = now
+        update_cache_data = data
+        return data
 
 
 def get_characters(force=False):
@@ -524,6 +584,10 @@ class UIHandler(http.server.BaseHTTPRequestHandler):
             if rate_limit_wait():
                 response["rate_limit_wait"] = rate_limit_wait()
             return self.send_json(response)
+
+        elif path == "/api/updates":
+            force = (qs.get("force") or [""])[0] == "1"
+            return self.send_json(get_update_status(force=force))
 
         elif path == "/api/character":
             name = (qs.get("name") or [""])[0]

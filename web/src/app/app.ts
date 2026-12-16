@@ -27,6 +27,19 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
         <span class="grow"></span>
         @if (svc.status()?.account) { <mat-chip>{{ svc.status()?.account }}</mat-chip> }
         @if (updated()) { <mat-chip>{{ updated() }}</mat-chip> }
+        @if (svc.updateStatus(); as release) {
+          <a class="update-status" [class.update-available]="release.state === 'behind'" [href]="release.url" target="_blank" rel="noopener noreferrer" [attr.title]="'Checked ' + cacheAge(release.checked_at)">
+            @switch (release.state) {
+              @case ('behind') { <mat-icon>system_update_alt</mat-icon>{{ release.behind_by }} {{ release.behind_by === 1 ? 'commit' : 'commits' }} behind }
+              @case ('current') { <mat-icon>check_circle</mat-icon>Up to date }
+              @case ('local-ahead') { <mat-icon>call_made</mat-icon>Local commits ahead }
+              @case ('diverged') { <mat-icon>sync_problem</mat-icon>History differs }
+              @default { <mat-icon>help_outline</mat-icon>Update check unavailable }
+            }
+          </a>
+        } @else {
+          <button mat-stroked-button type="button" (click)="svc.checkForUpdates(true)">Check updates</button>
+        }
         @if (svc.connected()) {
           <button mat-stroked-button (click)="updateNow()" [disabled]="svc.loading()">
             <mat-icon>refresh</mat-icon>Update
@@ -280,8 +293,11 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
 export class App implements OnInit, OnDestroy {
   readonly svc = inject(TrackerService);
   readonly fmt = fmt;
+  readonly cacheAge = cacheAge;
   private readonly refreshPeriodMs = 5 * 60 * 1000;
+  private readonly updateCheckPeriodMs = 30 * 60 * 1000;
   private refreshTimer?: ReturnType<typeof setInterval>;
+  private updateCheckTimer?: ReturnType<typeof setInterval>;
   private lastRefreshAt = Date.now();
   private readonly onVisibilityChange = (): void => this.refreshIfDue();
   readonly tabs = [
@@ -350,6 +366,8 @@ export class App implements OnInit, OnDestroy {
     .map(([k, v]) => `${k} · ${v.name || v.id || 'override'}`));
 
   ngOnInit(): void {
+    void this.svc.checkForUpdates();
+    this.updateCheckTimer = setInterval(() => void this.svc.checkForUpdates(true), this.updateCheckPeriodMs);
     void this.svc.load().finally(() => {
       this.lastRefreshAt = Date.now();
       this.refreshTimer = setInterval(() => this.refreshIfDue(), this.refreshPeriodMs);
@@ -359,6 +377,7 @@ export class App implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.refreshTimer) clearInterval(this.refreshTimer);
+    if (this.updateCheckTimer) clearInterval(this.updateCheckTimer);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
   }
 

@@ -694,6 +694,21 @@ body {
   text-shadow: 0 2px 3px #000;
 }
 .brand em { color: #c59b58; text-shadow: 0 1px #000; }
+.update-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border: 1px solid #594327;
+  color: #b9a987;
+  background: linear-gradient(180deg, #21190f, #0e0b08);
+  font: 12px system-ui, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.update-status mat-icon { width: 17px; height: 17px; font-size: 17px; }
+.update-status.update-available { color: #e2ca76; border-color: #9a7745; }
+.update-status:hover { border-color: #c59b58; color: #ecd49f; }
 .eyebrow, .sub, .itembase, .itemmeta, .history-note, .league { color: #9c907c; }
 
 mat-card.hero, .panel, .skill, .item, .connect, .league-row {
