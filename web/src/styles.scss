@@ -680,12 +680,20 @@ body {
 .shell::after { top: 5px; right: 7px; }
 
 .mast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
   background: transparent;
   color: inherit;
   border-bottom: 1px solid #493820;
-  box-shadow: 0 1px rgba(0,0,0,.8);
-  padding-bottom: 13px;
+  box-shadow: none;
+  padding: 4px 0 14px;
 }
+.mast-brand, .mast-controls, .mast-status, .mast-actions { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.mast-controls { margin-left: auto; }
+.mast-status { color: #aa9c86; font: 12px/1.4 system-ui, sans-serif; }
 .brand {
   color: #d8c59d;
   font-family: 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
@@ -885,6 +893,9 @@ button[mat-raised-button]:hover { background: linear-gradient(#4a3820, #21170c);
   }
   .cols, .cols.splitlayout {
     grid-template-columns: 1fr;
+  }
+  .cols.splitlayout {
+    grid-template-columns: minmax(0, 1fr) !important;
   }
   .splitter { display: none; }
   .levelbox {

@@ -19,35 +19,41 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
     MatProgressBarModule, MatTabsModule, MatButtonModule],
   template: `
     <main class="shell">
-      <mat-toolbar class="mast">
-        <div>
+      <mat-toolbar class="mast" aria-label="Character tracker">
+        <div class="mast-brand">
           <div class="brand">PoE2 <em>Character Tracker</em></div>
           <div class="eyebrow">Path of Exile II · Read-only character data</div>
         </div>
         <span class="grow"></span>
-        @if (svc.status()?.account) { <mat-chip>{{ svc.status()?.account }}</mat-chip> }
-        @if (updated()) { <mat-chip>{{ updated() }}</mat-chip> }
-        @if (svc.updateStatus(); as release) {
-          <a class="update-status" [class.update-available]="release.state === 'behind'" [href]="release.url" target="_blank" rel="noopener noreferrer" [attr.title]="'Checked ' + cacheAge(release.checked_at)">
-            @switch (release.state) {
-              @case ('behind') { <mat-icon>system_update_alt</mat-icon>{{ release.behind_by }} {{ release.behind_by === 1 ? 'commit' : 'commits' }} behind }
-              @case ('current') { <mat-icon>check_circle</mat-icon>Up to date }
-              @case ('local-ahead') { <mat-icon>call_made</mat-icon>Local commits ahead }
-              @case ('diverged') { <mat-icon>sync_problem</mat-icon>History differs }
-              @default { <mat-icon>help_outline</mat-icon>Update check unavailable }
+        <div class="mast-controls">
+          <div class="mast-status" aria-label="Account and update status">
+            @if (svc.status()?.account) { <mat-chip>{{ svc.status()?.account }}</mat-chip> }
+            @if (updated()) { <mat-chip>{{ updated() }}</mat-chip> }
+            @if (svc.updateStatus(); as release) {
+              <a class="update-status" [class.update-available]="release.state === 'behind'" [href]="release.url" target="_blank" rel="noopener noreferrer" [attr.title]="'Checked ' + cacheAge(release.checked_at)">
+                @switch (release.state) {
+                  @case ('behind') { <mat-icon>system_update_alt</mat-icon>{{ release.behind_by }} {{ release.behind_by === 1 ? 'commit' : 'commits' }} behind }
+                  @case ('current') { <mat-icon>check_circle</mat-icon>Up to date }
+                  @case ('local-ahead') { <mat-icon>call_made</mat-icon>Local commits ahead }
+                  @case ('diverged') { <mat-icon>sync_problem</mat-icon>History differs }
+                  @default { <mat-icon>help_outline</mat-icon>Update check unavailable }
+                }
+              </a>
+            } @else {
+              <button mat-stroked-button type="button" (click)="svc.checkForUpdates(true)">Check updates</button>
             }
-          </a>
-        } @else {
-          <button mat-stroked-button type="button" (click)="svc.checkForUpdates(true)">Check updates</button>
-        }
-        @if (svc.connected()) {
-          <button mat-stroked-button (click)="updateNow()" [disabled]="svc.loading()">
-            <mat-icon>refresh</mat-icon>Update
-          </button>
-          <button mat-stroked-button (click)="svc.authorize()">
-            <mat-icon>link</mat-icon>Re-link
-          </button>
-        }
+          </div>
+          @if (svc.connected()) {
+            <div class="mast-actions">
+              <button mat-stroked-button (click)="updateNow()" [disabled]="svc.loading()">
+                <mat-icon>refresh</mat-icon>Update
+              </button>
+              <button mat-stroked-button (click)="svc.authorize()">
+                <mat-icon>link</mat-icon>Re-link
+              </button>
+            </div>
+          }
+        </div>
       </mat-toolbar>
 
       @if (svc.authUrl()) {
@@ -76,7 +82,8 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
 
       @if (svc.connected()) {
         <div class="dashboard">
-          <mat-chip-set class="roster">
+          <section class="roster-section" aria-label="Character roster">
+            <mat-chip-set class="roster">
             @for (c of svc.characters(); track c.name) {
               <mat-chip [highlighted]="c.name === svc.selected()" (click)="pick(c.name)">
                 <strong>{{ c.name }}</strong>
@@ -87,22 +94,23 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                 ? 'GGG is rate-limiting requests right now. Wait a bit, then press Update.'
                 : 'Character list is temporarily unavailable.' }}</div>
             }
-          </mat-chip-set>
+            </mat-chip-set>
+          </section>
 
           @if (svc.rateLimitWait()) {
             <div class="freshness" role="status">GGG rate limit reached. Requests are paused; retry in {{ fmt(svc.rateLimitWait()) }} seconds.</div>
           }
 
           @if (ch()) {
-            <mat-card class="hero">
-              <div class="levelbox">
+            <mat-card class="hero" aria-label="Selected character summary">
+              <section class="levelbox" aria-label="Character identity">
                 <div class="level">{{ ch()!.level ?? '—' }}</div>
                 <div>
                   <div class="class">{{ ch()!.class ?? '—' }}</div>
                   <div class="league">{{ leagueLine() }}</div>
                 </div>
-              </div>
-              <div class="xpbox">
+              </section>
+              <section class="xpbox" aria-label="Experience progress">
                 <div class="eyebrow">Experience</div>
                 <div class="xphead">
                   <span class="xptotal">{{ fmt(ch()!.experience ?? 0) }} XP</span>
@@ -113,13 +121,13 @@ import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models
                   <span>{{ fmt((ch()!.experience ?? 0) - xp().start) }} / {{ fmt(xp().end - xp().start) }} XP in this level</span>
                   <span>{{ xp().pct.toFixed(1) }}%</span>
                 </div>
-              </div>
-              <div class="quickstats">
+              </section>
+              <section class="quickstats" aria-label="Character counts">
                 <div class="qstat"><b>{{ (ch()!.equipment ?? []).length }}</b><span>Equipped</span></div>
                 <div class="qstat"><b>{{ (ch()!.skills ?? []).length }}</b><span>Skills</span></div>
                 <div class="qstat"><b>{{ (ch()!.passives?.hashes ?? []).length }}</b><span>Passives</span></div>
                 <div class="qstat"><b>{{ (ch()!.jewels ?? []).length }}</b><span>Jewels</span></div>
-              </div>
+              </section>
             </mat-card>
 
             <nav mat-tab-nav-bar aria-label="Character sections">
