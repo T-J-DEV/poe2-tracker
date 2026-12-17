@@ -27,6 +27,8 @@ GGG API. Angular 22 frontend, Python server that handles OAuth, caching, and rat
   with its age instead of blanking the page.
 - **Responsive.** Dark data-workbench styling that holds from ultrawide down to phone.
 
+![PoE2 Character Tracker dashboard](docs/screenshot.png)
+
 ## How it works
 
 ```
