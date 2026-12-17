@@ -23,6 +23,21 @@ const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const uid = (): string => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 const boundedText = (x: unknown, max = 2000): x is string => str(x) && x.length <= max;
 
+type CharacterProgress = Pick<TrackedCharacter, 'campaign' | 'endgame' | 'currentBuild' | 'plannedBuild'>;
+
+function emptyCharacterProgress(): CharacterProgress {
+  const emptyBuild = () => ({ name: '', notes: '', gear: [], skillGroups: [], passiveMilestones: [] });
+  return {
+    campaign: {
+      currentActId: 'act-1', completedCheckpointIds: [], passiveRewardIds: [], resistancePenalty: 0,
+      resistances: { fire: 0, cold: 0, lightning: 0, chaos: 0 },
+    },
+    endgame: { atlasPoints: 0, maps: [], bosses: [], notes: '' },
+    currentBuild: { ...emptyBuild(), name: 'Current build' },
+    plannedBuild: { ...emptyBuild(), name: 'Planned build' },
+  };
+}
+
 function validateState(value: unknown): TrackerStateV1 {
   if (!isObject(value)) throw new Error('Invalid tracker state envelope.');
   const characters = value['characters'];
@@ -136,7 +151,7 @@ export class TrackerStoreService implements TrackerStoreApi {
       const result = this.commit(s => {
         const current = s.characters.find(c => c.gggCharacterId === input.characterId);
         if (current) Object.assign(current, { name, className, league, level: input.level, source: 'ggg' as const, gggCharacterId: input.characterId, updatedAt: now });
-        else s.characters.push({ id, name, className, ascendancy: '', league, mode: 'custom', level: input.level, notes: '', source: 'ggg', gggCharacterId: input.characterId, createdAt: now, updatedAt: now, campaign: { currentActId:'act-1',completedCheckpointIds:[],passiveRewardIds:[],resistancePenalty:0,resistances:{fire:0,cold:0,lightning:0,chaos:0} }, endgame:{atlasPoints:0,maps:[],bosses:[],notes:''}, currentBuild:{name:'Current build',notes:'',gear:[],skillGroups:[],passiveMilestones:[]}, plannedBuild:{name:'Planned build',notes:'',gear:[],skillGroups:[],passiveMilestones:[]} });
+        else s.characters.push({ id, name, className, ascendancy: '', league, mode: 'custom', level: input.level, notes: '', source: 'ggg', gggCharacterId: input.characterId, createdAt: now, updatedAt: now, ...emptyCharacterProgress() });
       });
       if (!result) return { ok: false, error: this.storageError() ?? 'Could not save imported character.' };
       return { ok: true, disposition: existing ? 'updated' : 'created', id };
@@ -144,7 +159,7 @@ export class TrackerStoreService implements TrackerStoreApi {
   }
   createCharacter(input: CharacterInput): string {
     const id = uid(), now = Date.now();
-    const c: TrackedCharacter = { ...input, id, source: 'manual', createdAt: now, updatedAt: now, campaign: { currentActId:'act-1',completedCheckpointIds:[],passiveRewardIds:[],resistancePenalty:0,resistances:{fire:0,cold:0,lightning:0,chaos:0} }, endgame:{atlasPoints:0,maps:[],bosses:[],notes:''}, currentBuild:{name:'Current build',notes:'',gear:[],skillGroups:[],passiveMilestones:[]}, plannedBuild:{name:'Planned build',notes:'',gear:[],skillGroups:[],passiveMilestones:[]} };
+    const c: TrackedCharacter = { ...input, id, source: 'manual', createdAt: now, updatedAt: now, ...emptyCharacterProgress() };
     this.commit(s => { s.characters.push(c); s.activeCharacterId = id; s.activity.push(this.activityEvent(id,'character-created',`Created ${c.name}`)); }); return id;
   }
   updateCharacter(id: string, input: CharacterInput): void { this.commit(s => { const c=s.characters.find(x=>x.id===id); if(c){Object.assign(c,input,{updatedAt:Date.now()});} }); }
