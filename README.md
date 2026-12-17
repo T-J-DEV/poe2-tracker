@@ -5,6 +5,8 @@ GGG API. Angular 22 frontend, Python server that handles OAuth, caching, and rat
 
 ![PoE2 Character Tracker dashboard](docs/screenshot.png)
 
+![PoE2 live character details](docs/screenshot-character-detail.png)
+
 `Angular 22` · `Python 3 (stdlib)` · `GGG OAuth 2.1 PKCE` · `MIT`
 
 ## Features
@@ -26,8 +28,6 @@ GGG API. Angular 22 frontend, Python server that handles OAuth, caching, and rat
 - **Rate-limit aware.** GGG throttling headers are honored; cached data stays visible
   with its age instead of blanking the page.
 - **Responsive.** Dark data-workbench styling that holds from ultrawide down to phone.
-
-![PoE2 Character Tracker dashboard](docs/screenshot.png)
 
 ## How it works
 
