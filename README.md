@@ -127,6 +127,8 @@ first. For a standalone build, use `npm run build` in `web/` and open 8090.
 
 Run `npm test -- --watch=false` (or `ng test --watch=false`) for the Vitest suite. Run `npm run lint` (or `ng lint`) for ESLint. `npm run format:check` or `npm run format` checks or formats the frontend with Prettier.
 
+The Python side has its own offline regression suite. From the repository root, `python3 -m unittest test_server test_run` runs the server and launcher tests without npm, a browser, or GGG credentials.
+
 The launcher checks `web/package-lock.json` and `web/package.json` before each
 run and reruns `npm ci` when they change. `web/node_modules`, `web/dist`, and
 `data/` are gitignored. The legacy single-file UI remains at `index.html` as a
