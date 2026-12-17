@@ -123,7 +123,7 @@ For manual control, start the Python server from the repository root and run
 if you want the OAuth callback tab to return to 4200. Run `npm ci` in `web/`
 first. For a standalone build, use `npm run build` in `web/` and open 8090.
 
-Run `npm run format:check` or `npm run format` to check or format the frontend with Prettier.
+Run `npm test -- --watch=false` (or `ng test --watch=false`) for the Vitest suite. Run `npm run lint` (or `ng lint`) for ESLint. `npm run format:check` or `npm run format` checks or formats the frontend with Prettier.
 
 The launcher checks `web/package-lock.json` and `web/package.json` before each
 run and reruns `npm ci` when they change. `web/node_modules`, `web/dist`, and

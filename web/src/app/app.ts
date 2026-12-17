@@ -1,448 +1,79 @@
-import { Component, computed, inject, signal, OnDestroy, OnInit } from '@angular/core';
-import { JsonPipe } from '@angular/common';
+import { Component, computed, inject } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { MatCardModule } from '@angular/material/card';
-import { MatChipsModule } from '@angular/material/chips';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatTabsModule } from '@angular/material/tabs';
 import { MatButtonModule } from '@angular/material/button';
-import { TrackerService } from './tracker.service';
-import { ItemCardComponent } from './item-card';
-import { SparkComponent } from './spark';
-import { Skill, cleanGameText, fmt, tableRows, xpData, cacheAge } from './models';
+import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
+import { MatListModule } from '@angular/material/list';
+import { TrackerStoreService } from './tracker-store.service';
 
 @Component({
   selector: 'app-root',
-  imports: [ItemCardComponent, SparkComponent, JsonPipe,
-    MatToolbarModule, MatCardModule, MatChipsModule, MatIconModule,
-    MatProgressBarModule, MatTabsModule, MatButtonModule],
+  standalone: true,
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatSidenavModule, MatToolbarModule, MatButtonModule, MatIconModule, MatMenuModule, MatListModule],
   template: `
-    <main class="shell">
-      <mat-toolbar class="mast" aria-label="Character tracker">
-        <div class="mast-brand">
-          <div class="brand">PoE2 <em>Character Tracker</em></div>
-          <div class="eyebrow">Path of Exile II · Read-only character data</div>
+    <mat-sidenav-container class="tracker-shell" [attr.data-theme]="settings().theme" [attr.data-accent]="settings().accent" [class.theme-dark]="settings().theme === 'dark'" [class.theme-light]="settings().theme === 'light'">
+      <mat-sidenav #drawer class="side-nav" [mode]="compact() ? 'over' : 'side'" [opened]="!compact()" role="navigation" aria-label="Main navigation">
+        <a class="brand" routerLink="/dashboard" (click)="closeOnCompact(drawer)">POE II <span>TRACKER</span></a>
+        <div class="nav-label">TRACKER</div>
+        <mat-nav-list aria-label="Tracker pages">
+          @for (item of nav; track item.path) {
+            <a mat-list-item [routerLink]="item.path" routerLinkActive="nav-active" [routerLinkActiveOptions]="{ exact: true }" (click)="closeOnCompact(drawer)">
+              <mat-icon matListItemIcon aria-hidden="true">{{ item.icon }}</mat-icon><span matListItemTitle>{{ item.label }}</span>
+            </a>
+          }
+        </mat-nav-list>
+        <div class="character-picker"><div class="nav-label">ACTIVE CHARACTER</div>
+          <button mat-button class="character-button" [matMenuTriggerFor]="characterMenu" aria-label="Select active character"><mat-icon>person</mat-icon><span>{{ store.activeCharacter()?.name || 'No character selected' }}</span><mat-icon>arrow_drop_down</mat-icon></button>
+          <mat-menu #characterMenu="matMenu" aria-label="Choose active character">
+            @for (character of store.characters(); track character.id) {
+              <button mat-menu-item (click)="store.selectCharacter(character.id)"><mat-icon aria-hidden="true">{{ character.id === store.activeCharacter()?.id ? 'check' : 'person_outline' }}</mat-icon><span>{{ character.name }} · Lv {{ character.level }}</span></button>
+            } @empty { <button mat-menu-item disabled>No characters yet</button> }
+            <a mat-menu-item routerLink="/characters"><mat-icon>groups</mat-icon><span>Manage characters</span></a>
+          </mat-menu>
         </div>
-        <span class="grow"></span>
-        <div class="mast-controls">
-          <div class="mast-status" aria-label="Account and update status">
-            @if (svc.status()?.account) { <mat-chip>{{ svc.status()?.account }}</mat-chip> }
-            @if (updated()) { <mat-chip>{{ updated() }}</mat-chip> }
-            @if (svc.updateStatus(); as release) {
-              <a class="update-status" [class.update-available]="release.state === 'behind'" [href]="release.url" target="_blank" rel="noopener noreferrer" [attr.title]="'Checked ' + cacheAge(release.checked_at)">
-                @switch (release.state) {
-                  @case ('behind') { <mat-icon>system_update_alt</mat-icon>{{ release.behind_by }} {{ release.behind_by === 1 ? 'commit' : 'commits' }} behind }
-                  @case ('current') { <mat-icon>check_circle</mat-icon>Up to date }
-                  @case ('local-ahead') { <mat-icon>call_made</mat-icon>Local commits ahead }
-                  @case ('diverged') { <mat-icon>sync_problem</mat-icon>History differs }
-                  @default { <mat-icon>help_outline</mat-icon>Update check unavailable }
-                }
-              </a>
-            } @else {
-              <button mat-stroked-button type="button" (click)="svc.checkForUpdates(true)">Check updates</button>
-            }
-          </div>
-          @if (svc.connected()) {
-            <div class="mast-actions">
-              <button mat-stroked-button (click)="updateNow()" [disabled]="svc.loading()">
-                <mat-icon>refresh</mat-icon>Update
-              </button>
-              <button mat-stroked-button (click)="svc.authorize()">
-                <mat-icon>link</mat-icon>Re-link
-              </button>
-            </div>
-          }
-        </div>
-      </mat-toolbar>
-
-      @if (svc.authUrl()) {
-        <section class="notice auth-fallback" aria-live="polite">
-          <div>
-            <strong>GGG authorization link</strong>
-            <div class="sub">{{ svc.authNote() }}</div>
-          </div>
-          <input type="text" readonly aria-label="GGG authorization URL" [value]="svc.authUrl()" />
-          <a mat-stroked-button [href]="svc.authUrl()" target="_blank" rel="noopener noreferrer">Open GGG</a>
-          <button mat-button type="button" (click)="copyAuth()">Copy link</button>
-        </section>
-      }
-
-      @if (!svc.authUrl() && svc.authNote()) {
-        <div class="notice" role="status">{{ svc.authNote() }}</div>
-      }
-
-      @if (!svc.status() && svc.error()) {
-        <div class="notice" role="alert">Unable to load account status ({{ svc.error() }}). Reload the page to retry.</div>
-      }
-
-      @if (svc.status() && !svc.connected()) {
-        <mat-card class="connect">
-          <div class="brand">Connect your account</div>
-          <p class="sub">Link your GGG account to read your character archive.</p>
-          <div class="notice">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</div>
-          <button mat-raised-button (click)="svc.authorize()" [disabled]="svc.loading()">
-            <mat-icon>key</mat-icon>Connect account
-          </button>
-          <div class="sub">{{ svc.error() }}</div>
-        </mat-card>
-      }
-
-      @if (svc.connected()) {
-        <div class="dashboard">
-          <section class="roster-section" aria-label="Character roster">
-            <mat-chip-set class="roster">
-            @for (c of svc.characters(); track c.name) {
-              <mat-chip [highlighted]="c.name === svc.selected()" (click)="pick(c.name)">
-                <strong>{{ c.name }}</strong>
-                <small>Lv {{ c.level }} {{ c.class }} · {{ c.league }}</small>
-              </mat-chip>
-            } @empty {
-              <div class="notice">{{ svc.status()?.error === 'http_429'
-                ? 'GGG is rate-limiting requests right now. Wait a bit, then press Update.'
-                : 'Character list is temporarily unavailable.' }}</div>
-            }
-            </mat-chip-set>
-          </section>
-
-          @if (svc.rateLimitWait()) {
-            <div class="freshness" role="status">GGG rate limit reached. Requests are paused; retry in {{ fmt(svc.rateLimitWait()) }} seconds.</div>
-          }
-          @if (svc.error()) {
-            <div class="notice" role="alert">Character data could not be refreshed ({{ svc.error() }}). Press Update to retry.</div>
-          }
-
-          @if (ch()) {
-            <mat-card class="hero" aria-label="Selected character summary">
-              <section class="levelbox" aria-label="Character identity">
-                <div class="level">{{ ch()!.level ?? '—' }}</div>
-                <div>
-                  <div class="class">{{ ch()!.class ?? '—' }}</div>
-                  <div class="league">{{ leagueLine() }}</div>
-                </div>
-              </section>
-              <section class="xpbox" aria-label="Experience progress">
-                <div class="eyebrow">Experience</div>
-                <div class="xphead">
-                  <span class="xptotal">{{ fmt(ch()!.experience ?? 0) }} XP</span>
-                  <span class="sub">{{ (ch()!.level ?? 0) >= 100 ? 'Maximum level' : fmt(xp().left) + ' to next level' }}</span>
-                </div>
-                <mat-progress-bar [value]="xp().pct" aria-label="Experience progress"></mat-progress-bar>
-                <div class="between">
-                  <span>{{ fmt((ch()!.experience ?? 0) - xp().start) }} / {{ fmt(xp().end - xp().start) }} XP in this level</span>
-                  <span>{{ xp().pct.toFixed(1) }}%</span>
-                </div>
-              </section>
-              <section class="quickstats" aria-label="Character counts">
-                <div class="qstat"><b>{{ (ch()!.equipment ?? []).length }}</b><span>Equipped</span></div>
-                <div class="qstat"><b>{{ (ch()!.skills ?? []).length }}</b><span>Skills</span></div>
-                <div class="qstat"><b>{{ (ch()!.passives?.hashes ?? []).length }}</b><span>Passives</span></div>
-                <div class="qstat"><b>{{ (ch()!.jewels ?? []).length }}</b><span>Jewels</span></div>
-              </section>
-            </mat-card>
-
-            <nav mat-tab-nav-bar [tabPanel]="tabPanel" aria-label="Character sections">
-              @for (t of tabs; track t.id) {
-                <button mat-tab-link [active]="svc.pane() === t.id" (click)="svc.pane.set(t.id)">{{ t.label }}</button>
-              }
-            </nav>
-
-            <mat-tab-nav-panel #tabPanel>
-            @switch (svc.pane()) {
-              @case ('overview') {
-                <section class="pane active">
-                  <div class="cols splitlayout" [style.grid-template-columns]="split()">
-                    <mat-card class="panel">
-                      <h2 mat-card-title>Equipment at a glance</h2>
-                      <div class="equip-grid">
-                        @for (it of ch()!.equipment ?? []; track $index) {
-                          <app-item-card [item]="it" />
-                        }
-                      </div>
-                    </mat-card>
-                    <div class="splitter" title="Drag to resize columns"
-                         (pointerdown)="dragStart($event)"></div>
-                    <aside>
-                      <mat-card class="panel">
-                        <h2 mat-card-title>Progress</h2>
-                        <app-spark [history]="svc.history()" />
-                      </mat-card>
-                      <mat-card class="panel">
-                        <h2 mat-card-title>Character record</h2>
-                        <table class="data-table">
-                          @for (r of recordRows(); track r[0]) { <tr><th>{{ r[0] }}</th><td>{{ r[1] }}</td></tr> }
-                        </table>
-                      </mat-card>
-                    </aside>
-                  </div>
-                </section>
-              }
-              @case ('equipment') {
-                <section class="pane active">
-                  <mat-card class="panel">
-                    <h2 mat-card-title>Worn equipment <span class="sub">Official item fields · click cards expand all mods and requirements</span></h2>
-                    <div class="notice" style="margin-bottom:12px">Slot labels are taken from GGG's <code>inventoryId</code>, not item order. Item data includes base, rarity, item level, properties, requirements, explicit mods and descriptions when supplied.</div>
-                    <div class="equip-grid">
-                      @for (it of ch()!.equipment ?? []; track $index) {
-                        <app-item-card [item]="it" />
-                      }
-                    </div>
-                  </mat-card>
-                  <mat-card class="panel">
-                    <h2 mat-card-title>Socketed jewels</h2>
-                    <div class="equip-grid">
-                      @for (it of ch()!.jewels ?? []; track $index) {
-                        <app-item-card [item]="it" />
-                      } @empty { <div class="empty">No jewels returned.</div> }
-                    </div>
-                  </mat-card>
-                </section>
-              }
-              @case ('skills') {
-                <section class="pane active">
-                  <mat-card class="panel">
-                    <h2 mat-card-title>Skills &amp; support gems</h2>
-                    <div class="skillgrid">
-                      @for (s of ch()!.skills ?? []; track $index) {
-                        <mat-card class="skill">
-                          <div class="skillhead">
-                            @if (s.icon) { <img class="skillicon" [src]="s.icon" alt="" loading="lazy" /> }
-                            <div>
-                              <div class="skillname">{{ s.name || s.baseType || s.typeLine || 'Skill' }}</div>
-                              <div class="skilltype">{{ variants(s).length ? 'Variants: ' + variants(s).join(' · ') : (s.typeLine || 'Active skill') }}</div>
-                            </div>
-                          </div>
-                          <div class="supportlist">
-                            @for (g of s.socketedItems ?? []; track $index) {
-                              <mat-chip class="support" [class.is-support]="g.support">{{ g.baseType || g.name || 'Socketed gem' }}{{ g.support ? ' · support' : '' }}</mat-chip>
-                            } @empty { <span class="sub">No socketed gems returned</span> }
-                          </div>
-                          @if (skillDesc(s).length) {
-                            <details class="skilldetail">
-                              <summary>Skill stats &amp; properties</summary>
-                              @for (d of skillDesc(s); track $index) { <div>{{ d }}</div> }
-                            </details>
-                          }
-                        </mat-card>
-                      } @empty { <div class="empty">No skills returned.</div> }
-                    </div>
-                  </mat-card>
-                </section>
-              }
-              @case ('passives') {
-                <section class="pane active">
-                  <mat-card class="panel">
-                    <h2 mat-card-title>Passive allocation</h2>
-                    <div class="passive-summary">
-                      @for (t of passiveTags(); track t[0]) { <mat-chip><b>{{ t[1] }}</b> {{ t[0] }}</mat-chip> }
-                    </div>
-                    @for (g of passiveGroups(); track g[0]) {
-                      <div class="hashgroup">
-                        <h3>{{ g[0] }}</h3>
-                        <div class="hashgrid">
-                          @for (v of g[1]; track v) { <mat-chip class="hash">{{ v }}</mat-chip> }
-                          @if (!g[1].length) { <span class="sub">None</span> }
-                        </div>
-                      </div>
-                    }
-                    <div class="hashgroup">
-                      <h3>Node overrides</h3>
-                      <div class="hashgrid">
-                        @for (o of overrideList(); track o) { <mat-chip class="hash">{{ o }}</mat-chip> }
-                        @if (!overrideList().length) { <span class="sub">None</span> }
-                      </div>
-                    </div>
-                    <div class="notice">The character API returns allocated node hashes and specialisation data, but not derived stats or full passive-node descriptions. Hashes are shown exactly as returned.</div>
-                  </mat-card>
-                </section>
-              }
-              @case ('history') {
-                <section class="pane active">
-                  <mat-card class="panel">
-                    <h2 mat-card-title>Character progression</h2>
-                    <app-spark [history]="svc.history()" />
-                    <div class="sub" style="margin-top:14px">Snapshots are recorded locally when the character's XP, level, or equipped items change.</div>
-                  </mat-card>
-                </section>
-              }
-              @case ('leagues') {
-                <section class="pane active">
-                  <mat-card class="panel">
-                    <h2 mat-card-title>Available leagues</h2>
-                    @if (svc.leaguesNotice()) { <div class="notice">{{ svc.leaguesNotice() }}</div> }
-                    @for (l of leagues(); track l) {
-                      <div class="league-row" [class.current]="l === ch()?.league">
-                        <strong>{{ l }}</strong>
-                        <span>{{ l === ch()?.league ? 'Current character league' : '' }}</span>
-                      </div>
-                    } @empty { <div class="empty">No league data returned.</div> }
-                  </mat-card>
-                </section>
-              }
-              @case ('raw') {
-                <section class="pane active">
-                  <mat-card class="panel">
-                    <h2 mat-card-title>Available account API fields</h2>
-                    <p class="sub">Configured account reads: <code>GET /profile</code>, <code>GET /character/poe2</code>, <code>GET /character/poe2/{{ '{' }}name{{ '}' }}</code>, and <code>GET /account/leagues/poe2</code>. The GGG client is not registered for <code>account:leagues</code>, so re-linking cannot make account leagues available. OAuth tokens stay on the local server.</p>
-                    <div class="cols">
-                      <div>
-                        <h3 mat-card-title>Character fields</h3>
-                        <table class="data-table">
-                          @for (r of fieldRows(); track r[0]) { <tr><th>{{ r[0] }}</th><td>{{ r[1] }}</td></tr> }
-                        </table>
-                      </div>
-                    </div>
-                    <h3 mat-card-title style="margin-top:18px">Account profile</h3>
-                    <pre class="raw-json">{{ svc.status()?.profile ? (svc.status()?.profile | json) : '—' }}</pre>
-                    <details style="margin-top:14px">
-                      <summary class="sub" style="cursor:pointer">Show complete character API response</summary>
-                      <pre class="raw-json">{{ ch() | json }}</pre>
-                    </details>
-                    <div class="notice" style="margin-top:12px">The official character endpoint does not provide calculated life, mana, energy shield, resistances, attribute totals, DPS, or defenses. This tracker does not invent those numbers. Account profile currently provides only basic public profile fields.</div>
-                  </mat-card>
-                </section>
-              }
-            }
-            </mat-tab-nav-panel>
-          }
-        </div>
-      }
-
-      <footer>Personal, read-only character data viewer · snapshots stored locally<br>This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</footer>
-    </main>`,
+        <div class="side-footer"><a routerLink="/settings" routerLinkActive="nav-active"><mat-icon>settings</mat-icon> Settings</a></div>
+      </mat-sidenav>
+      <mat-sidenav-content>
+        <mat-toolbar class="topbar">
+          @if (compact()) { <button mat-icon-button type="button" (click)="drawer.toggle()" aria-label="Open navigation"><mat-icon>menu</mat-icon></button> }
+          <span class="top-title">Path of Exile II <span>· Character tracker</span></span><span class="spacer"></span>
+          @if (store.activeCharacter(); as character) { <span class="active-chip">{{ character.name }} · Lv {{ character.level }}</span> }
+          <a mat-icon-button routerLink="/settings" aria-label="Settings"><mat-icon>settings</mat-icon></a>
+        </mat-toolbar>
+        <main class="page-content"><router-outlet /></main>
+      </mat-sidenav-content>
+    </mat-sidenav-container>
+  `,
+  styles: [`
+    :host { display:block; min-height:100dvh; }
+    .tracker-shell { min-height:100dvh; background:var(--app-bg, #111316); color:var(--app-fg, #ece7dc); }
+    .side-nav { width:256px; padding:20px 12px; box-sizing:border-box; background:var(--surface-1, #191c20); border-right:1px solid var(--border, #34383d); }
+    .brand { display:block; padding:8px 14px 30px; color:var(--accent, #d99b51); font-weight:800; letter-spacing:.12em; text-decoration:none; }
+    .brand span { color:inherit; font-weight:400; }.nav-label { padding:14px 14px 7px; color:var(--muted, #92979d); font-size:.68rem; letter-spacing:.12em; }
+    mat-nav-list a, .side-footer a { border-radius:8px; color:inherit; text-decoration:none; }.nav-active { background:color-mix(in srgb, var(--accent, #d99b51) 16%, transparent); color:var(--accent, #d99b51)!important; }
+    .character-picker { margin-top:24px; }.character-button { width:100%; justify-content:flex-start; color:inherit; }.character-button span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .side-footer { position:absolute; bottom:16px; left:24px; right:24px; }.side-footer a { display:flex; gap:12px; align-items:center; padding:12px; }
+    .topbar { position:sticky; top:0; z-index:2; border-bottom:1px solid var(--border, #34383d); background:var(--surface-1, #191c20); color:inherit; }
+    .top-title { font-size:.95rem; }.top-title span { color:var(--muted, #92979d); }.spacer { flex:1; }.active-chip { color:var(--accent, #d99b51); font-size:.85rem; margin-right:12px; }
+    .page-content { max-width:1500px; margin:auto; padding:24px; }
+    @media(max-width:900px) { .top-title span,.active-chip { display:none; } }
+    @media(max-width:700px) { .page-content { padding:14px; } }
+  `],
 })
-export class App implements OnInit, OnDestroy {
-  readonly svc = inject(TrackerService);
-  readonly fmt = fmt;
-  readonly cacheAge = cacheAge;
-  private readonly refreshPeriodMs = 5 * 60 * 1000;
-  private readonly updateCheckPeriodMs = 30 * 60 * 1000;
-  private refreshTimer?: ReturnType<typeof setInterval>;
-  private updateCheckTimer?: ReturnType<typeof setInterval>;
-  private lastRefreshAt = Date.now();
-  private readonly onVisibilityChange = (): void => this.refreshIfDue();
-  readonly tabs = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'equipment', label: 'Equipment' },
-    { id: 'skills', label: 'Skills' },
-    { id: 'passives', label: 'Passives' },
-    { id: 'history', label: 'History' },
-    { id: 'leagues', label: 'Leagues' },
-    { id: 'raw', label: 'API archive' },
+export class App {
+  readonly store = inject(TrackerStoreService);
+  readonly settings = this.store.settings;
+  readonly compact = computed(() => typeof window !== 'undefined' && window.innerWidth < 960);
+  readonly nav = [
+    { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+    { path: '/characters', label: 'Characters', icon: 'groups' },
+    { path: '/campaign', label: 'Campaign', icon: 'flag' },
+    { path: '/atlas', label: 'Atlas & Endgame', icon: 'public' },
+    { path: '/builds', label: 'Builds', icon: 'construction' },
+    { path: '/goals', label: 'Goals', icon: 'track_changes' },
+    { path: '/account', label: 'GGG Account', icon: 'account_circle' },
   ];
-  private readonly splitWidth = signal<number | null>(null);
-  readonly split = computed(() => this.splitWidth()
-    ? `${this.splitWidth()}px 8px minmax(240px,1fr)`
-    : 'minmax(260px,1.1fr) 8px minmax(240px,1fr)');
-
-  readonly ch = computed(() => this.svc.character());
-  readonly xp = computed(() => xpData(this.ch()?.level, this.ch()?.experience ?? 0));
-  readonly leagueLine = computed(() => {
-    const c = this.ch();
-    return [c?.league, c?.realm, c?.metadata?.version && 'Game ' + c.metadata.version].filter(Boolean).join(' · ');
-  });
-  readonly updated = computed(() => {
-    const s = this.svc.status();
-    if (s?.cached_at) return 'Cached ' + cacheAge(s.cached_at);
-    return this.svc.cachedAt() ? 'Cached ' + cacheAge(this.svc.cachedAt()!) : '';
-  });
-  readonly recordRows = computed(() => {
-    const c = this.ch();
-    if (!c) return [];
-    return tableRows({
-      Character: c.name, Class: c.class, Level: c.level, Experience: fmt(c.experience ?? 0),
-      League: c.league, Realm: c.realm, 'Game version': c.metadata?.version ?? '—',
-      'Character ID': c.id, 'Equipment entries': (c.equipment ?? []).length,
-      'Skill entries': (c.skills ?? []).length, 'Passive hashes': (c.passives?.hashes ?? []).length,
-      Jewels: (c.jewels ?? []).length,
-    });
-  });
-  readonly fieldRows = computed(() => {
-    const c = this.ch();
-    if (!c) return [];
-    const skip = new Set(['equipment', 'skills', 'passives', 'jewels']);
-    return tableRows(Object.fromEntries(Object.entries(c).filter(([k]) => !skip.has(k))));
-  });
-  readonly leagues = computed<string[]>(() => (this.svc.status()?.leagues ?? []).map(x =>
-    typeof x === 'string' ? x : ((x as { name?: string }).name
-      ?? (x as { id?: string }).id ?? (x as { league?: string }).league ?? 'League')));
-  readonly passiveTags = computed<[string, number][]>(() => {
-    const p = this.ch()?.passives ?? {};
-    return [
-      ['allocated nodes', (p.hashes ?? []).length],
-      ['weapon sets with specialisations', Object.keys(p.specialisations ?? {}).length],
-      ['overridden nodes', Object.keys(p.skill_overrides ?? {}).length],
-      ['quest passives', (p.quest_stats ?? []).length],
-      ['jewel records', Object.keys(p.jewel_data ?? {}).length],
-    ];
-  });
-  readonly passiveGroups = computed<[string, string[]][]>(() => {
-    const p = this.ch()?.passives ?? {};
-    const groups: [string, string[]][] = [['Allocated node hashes', (p.hashes ?? []).map(cleanGameText)]];
-    for (const [k, v] of Object.entries(p.specialisations ?? {})) groups.push(['Specialisation · ' + k, (v as unknown[]).map(x => cleanGameText(String(x)))]);
-    groups.push(['Quest stats', (p.quest_stats ?? []).map(x => cleanGameText(String(x)))]);
-    return groups;
-  });
-  readonly overrideList = computed<string[]>(() => Object.entries(this.ch()?.passives?.skill_overrides ?? {})
-    .map(([k, v]) => `${k} · ${v.name || v.id || 'override'}`));
-
-  ngOnInit(): void {
-    void this.svc.checkForUpdates();
-    this.updateCheckTimer = setInterval(() => void this.svc.checkForUpdates(true), this.updateCheckPeriodMs);
-    void this.svc.load().finally(() => {
-      this.lastRefreshAt = Date.now();
-      this.refreshTimer = setInterval(() => this.refreshIfDue(), this.refreshPeriodMs);
-      document.addEventListener('visibilitychange', this.onVisibilityChange);
-    });
-  }
-
-  ngOnDestroy(): void {
-    if (this.refreshTimer) clearInterval(this.refreshTimer);
-    if (this.updateCheckTimer) clearInterval(this.updateCheckTimer);
-    document.removeEventListener('visibilitychange', this.onVisibilityChange);
-  }
-
-  updateNow(): void {
-    this.lastRefreshAt = Date.now();
-    void this.svc.load(true);
-  }
-
-  private refreshIfDue(): void {
-    if (document.visibilityState !== 'visible'
-      || !this.svc.connected()
-      || this.svc.loading()
-      || Date.now() - this.lastRefreshAt < this.refreshPeriodMs) return;
-    this.updateNow();
-  }
-
-  pick(name: string): void { this.svc.select(name); void this.svc.load(); }
-
-  variants(s: Skill): string[] {
-    const pages = (s.gemTabs ?? []).flatMap(t => t.pages ?? []);
-    return [...new Set(pages.map(p => p.skillName).filter((n): n is string => !!n && n !== s.baseType))];
-  }
-
-  skillDesc(s: Skill): string[] {
-    return (s.gemTabs ?? []).flatMap(t => t.pages ?? []).flatMap(p => [
-      ...(p.stats ?? []).map(x => cleanGameText(typeof x === 'string' ? x : (x as { name?: string }).name)),
-      ...(p.properties ?? []).map(x => cleanGameText(x.name ?? '') + ': ' + (x.values ?? []).map(v => v[0]).join(', ')),
-    ]);
-  }
-
-  copyAuth(): void {
-    const url = this.svc.authUrl();
-    if (url) void navigator.clipboard.writeText(url);
-  }
-
-  dragStart(e: PointerEvent): void {
-    if (window.innerWidth < 900) return;
-    const layout = (e.target as HTMLElement).parentElement!;
-    const move = (ev: PointerEvent) => {
-      const r = layout.getBoundingClientRect();
-      this.splitWidth.set(Math.max(260, Math.min(r.width - 260, ev.clientX - r.left)));
-    };
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  }
+  closeOnCompact(drawer: { close(): void }): void { if (this.compact()) drawer.close(); }
 }
