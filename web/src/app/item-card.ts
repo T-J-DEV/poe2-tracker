@@ -20,10 +20,10 @@ function nv(p: NamedValue, sep = ' · '): string {
             <span class="itemnames">
               <span class="slot">{{ slot }}</span>
               <span class="itemname">{{ item.name || item.baseType || 'Unknown item' }}</span>
+              <span class="itemmeta">{{ metaLine }}</span>
             </span>
           </span>
         </mat-panel-title>
-        <mat-panel-description class="itemmeta">{{ metaLine }}</mat-panel-description>
       </mat-expansion-panel-header>
       <div class="itembody">
         <div class="itembase">{{ item.baseType || item.typeLine || '' }}</div>

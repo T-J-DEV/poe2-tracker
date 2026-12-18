@@ -159,7 +159,7 @@ import type { GggCharacterImport } from '../../tracker-models';
             @switch (svc.pane()) {
               @case ('overview') {
                 <section class="pane active">
-                  <div class="cols splitlayout" [style.grid-template-columns]="split()">
+                  <div class="cols splitlayout" [style.--split-width.px]="splitWidth()">
                     <mat-card class="panel">
                       <h2 mat-card-title>Equipment at a glance</h2>
                       <div class="equip-grid">
@@ -188,8 +188,8 @@ import type { GggCharacterImport } from '../../tracker-models';
               @case ('equipment') {
                 <section class="pane active">
                   <mat-card class="panel">
-                    <h2 mat-card-title>Worn equipment <span class="sub">Official item fields · click cards expand all mods and requirements</span></h2>
-                    <div class="notice" style="margin-bottom:12px">Slot labels are taken from GGG's <code>inventoryId</code>, not item order. Item data includes base, rarity, item level, properties, requirements, explicit mods and descriptions when supplied.</div>
+                    <h2 mat-card-title>Worn equipment</h2>
+                    <p class="sub">Expand an item to see its modifiers and requirements.</p>
                     <div class="equip-grid">
                       @for (it of ch()!.equipment ?? []; track $index) {
                         <app-item-card [item]="it" />
@@ -341,10 +341,7 @@ export class AccountPageComponent implements OnInit, OnDestroy {
     { id: 'leagues', label: 'Leagues' },
     { id: 'raw', label: 'API archive' },
   ];
-  private readonly splitWidth = signal<number | null>(null);
-  readonly split = computed(() => this.splitWidth()
-    ? `${this.splitWidth()}px 8px minmax(240px,1fr)`
-    : 'minmax(260px,1.1fr) 8px minmax(240px,1fr)');
+  protected readonly splitWidth = signal<number | null>(null);
 
   readonly ch = computed(() => this.svc.character());
   readonly importInput = computed<GggCharacterImport | null>(() => {
@@ -506,11 +503,10 @@ export class AccountPageComponent implements OnInit, OnDestroy {
   }
 
   dragStart(e: PointerEvent): void {
-    if (window.innerWidth < 900) return;
     const layout = (e.target as HTMLElement).parentElement!;
     const move = (ev: PointerEvent) => {
       const r = layout.getBoundingClientRect();
-      this.splitWidth.set(Math.max(260, Math.min(r.width - 260, ev.clientX - r.left)));
+      this.splitWidth.set(ev.clientX - r.left);
     };
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
     window.addEventListener('pointermove', move);
