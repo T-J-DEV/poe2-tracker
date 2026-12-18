@@ -19,6 +19,12 @@
       await doc.fonts.ready;
       for (const width of [1440, 360, 768, 1024]) {
         frame.style.width = `${width}px`;
+        // Wait for the embedded viewport to resize and the drawer transition to finish.
+        for (let i = 0; i < 40; i++) {
+          const right = doc.querySelector('mat-sidenav')?.getBoundingClientRect().right;
+          if (frame.contentWindow.innerWidth === width && (width < 960 ? right <= 1 : right > 1)) break;
+          await wait(50);
+        }
         await wait(400);
         const page = doc.querySelector('main.page-content');
         const drawer = doc.querySelector('mat-sidenav');
