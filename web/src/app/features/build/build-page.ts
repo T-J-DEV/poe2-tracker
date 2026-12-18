@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
-import { MatChipsModule } from '@angular/material/chips';
+import { A11yModule } from '@angular/cdk/a11y';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -22,9 +22,9 @@ type MilestoneForm = FormGroup<{ id: FormControl<string>; level: FormControl<num
   selector: 'app-build-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatButtonModule, MatCardModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, MatCheckboxModule],
+  imports: [ReactiveFormsModule, MatButtonModule, MatCardModule, A11yModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, MatCheckboxModule],
   template: `
-    <main class="build-page">
+    <div class="build-page">
       <header class="page-head">
         <div><p class="eyebrow">CHARACTER PLANNING</p><h1>Build planner</h1><p class="intro">Compare what you have with what you’re building toward. No simulated stats.</p></div>
         @if (character()) { <span class="character-tag">{{ character()!.name }}</span> }
@@ -34,7 +34,7 @@ type MilestoneForm = FormGroup<{ id: FormControl<string>; level: FormControl<num
       } @else {
         <section class="build-notes" aria-label="Build notes">
           @for (phase of phases; track phase) {
-            <mat-card class="notes-card" [class.planned-card]="phase === 'planned'">
+            <mat-card class="notes-card" role="group" [attr.aria-label]="phaseLabel(phase) + ' build'" [class.planned-card]="phase === 'planned'">
               <div class="section-kicker">{{ phaseLabel(phase) }} BUILD</div>
               <mat-form-field appearance="outline"><mat-label>Build name</mat-label><input matInput [value]="build(phase).name" (change)="patchBuild(phase, {name: inputValue($event)})"></mat-form-field>
               <mat-form-field appearance="outline"><mat-label>Notes</mat-label><textarea matInput rows="2" [value]="build(phase).notes" (change)="patchBuild(phase, {notes: inputValue($event)})" placeholder="Goals, links, or reminders"></textarea></mat-form-field>
@@ -43,7 +43,7 @@ type MilestoneForm = FormGroup<{ id: FormControl<string>; level: FormControl<num
         </section>
         <section class="compare-grid" aria-label="Current and planned builds">
           @for (phase of phases; track phase) {
-            <div class="phase-column" [class.planned-column]="phase === 'planned'">
+            <div class="phase-column" role="group" [attr.aria-label]="phaseLabel(phase) + ' build'" [class.planned-column]="phase === 'planned'">
               <div class="phase-heading"><div><span class="phase-dot"></span><h2>{{ phaseLabel(phase) }}</h2></div><span class="phase-count">{{ build(phase).gear.length }} gear · {{ build(phase).skillGroups.length }} skills</span></div>
               <mat-card class="section-card">
                 <div class="section-title"><div><span class="section-index">01</span><h3>Equipment</h3></div><button mat-stroked-button type="button" (click)="addGear(phase)"><mat-icon>add</mat-icon>Add item</button></div>
@@ -51,9 +51,9 @@ type MilestoneForm = FormGroup<{ id: FormControl<string>; level: FormControl<num
                   <div class="entries">
                     @for (item of build(phase).gear; track item.id) {
                       <article class="entry" [class.changed]="isGearDifferent(phase, item)">
-                        <div class="entry-top"><span class="slot-label">{{ slotLabel(item.slot) }}</span><button mat-icon-button aria-label="Remove gear item" (click)="removeGear(phase,item.id)"><mat-icon>close</mat-icon></button></div>
+                        <div class="entry-top"><span class="slot-label">{{ slotLabel(item.slot) }}</span><button mat-icon-button [attr.aria-label]="'Remove gear item ' + (item.itemName || slotLabel(item.slot))" (click)="removeGear(phase,item.id)"><mat-icon>close</mat-icon></button></div>
                         <div class="item-title">{{ item.itemName || 'Unnamed item' }}</div><div class="base-type">{{ item.baseType }}</div>
-                        @if (item.mods.length) { <mat-chip-set class="mod-list">@for (mod of item.mods; track $index) { <mat-chip>{{ mod }}</mat-chip> }</mat-chip-set> }
+                        @if (item.mods.length) { <div class="mod-list">@for (mod of item.mods; track $index) { <span class="chip">{{ mod }}</span> }</div> }
                         @if (item.notes) { <p class="entry-note">{{ item.notes }}</p> }
                         <button class="text-action" mat-button type="button" (click)="editGear(phase,item)">Edit item</button>
                       </article>
@@ -64,13 +64,13 @@ type MilestoneForm = FormGroup<{ id: FormControl<string>; level: FormControl<num
               <mat-card class="section-card">
                 <div class="section-title"><div><span class="section-index">02</span><h3>Skill groups</h3></div><button mat-stroked-button type="button" (click)="addSkill(phase)"><mat-icon>add</mat-icon>Add group</button></div>
                 @for (group of build(phase).skillGroups; track group.id) {
-                  <article class="skill-entry" [class.changed]="isSkillDifferent(phase,group)"><div class="entry-top"><span class="slot-label">ACTIVE SKILL</span><button mat-icon-button aria-label="Remove skill group" (click)="removeSkill(phase,group.id)"><mat-icon>close</mat-icon></button></div><h4>{{ group.activeSkill }}</h4><div class="supports"><span class="supports-label">SUPPORTS</span>@for (support of group.supports; track $index) { <mat-chip>{{ support }}</mat-chip> } @empty { <span class="muted">None listed</span> }</div>@if(group.notes){<p class="entry-note">{{group.notes}}</p>}<button class="text-action" mat-button type="button" (click)="editSkill(phase,group)">Edit group</button></article>
+                  <article class="skill-entry" [class.changed]="isSkillDifferent(phase,group)"><div class="entry-top"><span class="slot-label">ACTIVE SKILL</span><button mat-icon-button [attr.aria-label]="'Remove skill group ' + (group.activeSkill)" (click)="removeSkill(phase,group.id)"><mat-icon>close</mat-icon></button></div><h4>{{ group.activeSkill }}</h4><div class="supports"><span class="supports-label">SUPPORTS</span>@for (support of group.supports; track $index) { <span class="chip">{{ support }}</span> } @empty { <span class="muted">None listed</span> }</div>@if(group.notes){<p class="entry-note">{{group.notes}}</p>}<button class="text-action" mat-button type="button" (click)="editSkill(phase,group)">Edit group</button></article>
                 } @empty { <div class="section-empty compact"><mat-icon>auto_awesome</mat-icon><p>No skill groups</p><span>Add active gems and supports.</span></div> }
               </mat-card>
               <mat-card class="section-card">
                 <div class="section-title"><div><span class="section-index">03</span><h3>Passive milestones</h3></div><button mat-stroked-button type="button" (click)="addMilestone(phase)"><mat-icon>add</mat-icon>Add milestone</button></div>
                 @for (milestone of build(phase).passiveMilestones; track milestone.id) {
-                  <article class="milestone" [class.completed]="milestone.completed" [class.changed]="isMilestoneDifferent(phase,milestone)"><div class="milestone-level">{{ milestone.level }}</div><div class="milestone-copy"><strong>{{ milestone.title }}</strong>@if(milestone.notes){<span>{{milestone.notes}}</span>}</div><mat-checkbox [checked]="milestone.completed" (change)="toggleMilestone(phase,milestone)">Done</mat-checkbox><button mat-icon-button aria-label="Edit milestone" (click)="editMilestone(phase,milestone)"><mat-icon>edit</mat-icon></button><button mat-icon-button aria-label="Remove milestone" (click)="removeMilestone(phase,milestone.id)"><mat-icon>close</mat-icon></button></article>
+                  <article class="milestone" [class.completed]="milestone.completed" [class.changed]="isMilestoneDifferent(phase,milestone)"><div class="milestone-level">{{ milestone.level }}</div><div class="milestone-copy"><strong>{{ milestone.title }}</strong>@if(milestone.notes){<span>{{milestone.notes}}</span>}</div><mat-checkbox [aria-label]="'Done: ' + milestone.title" [checked]="milestone.completed" (change)="toggleMilestone(phase,milestone)">Done</mat-checkbox><button mat-icon-button [attr.aria-label]="'Edit milestone ' + (milestone.title)" (click)="editMilestone(phase,milestone)"><mat-icon>edit</mat-icon></button><button mat-icon-button [attr.aria-label]="'Remove milestone ' + (milestone.title)" (click)="removeMilestone(phase,milestone.id)"><mat-icon>close</mat-icon></button></article>
                 } @empty { <div class="section-empty compact"><mat-icon>route</mat-icon><p>No passive milestones</p><span>Track the next notable allocation.</span></div> }
               </mat-card>
             </div>
@@ -79,19 +79,19 @@ type MilestoneForm = FormGroup<{ id: FormControl<string>; level: FormControl<num
       }
       @if (editor(); as state) {
         <div class="editor-backdrop" role="presentation">
-          <section class="editor" role="dialog" aria-modal="true" [attr.aria-label]="state.title">
+          <section class="editor" role="dialog" cdkTrapFocus cdkTrapFocusAutoCapture (keydown.escape)="closeEditor()" aria-modal="true" [attr.aria-label]="state.title">
             <div class="editor-head"><div><span class="section-kicker">{{ phaseLabel(state.phase) }} BUILD</span><h2>{{ state.title }}</h2></div><button mat-icon-button aria-label="Close editor" (click)="closeEditor()"><mat-icon>close</mat-icon></button></div>
             @if (state.kind === 'gear') {
-              <form [formGroup]="gearForm" (ngSubmit)="saveGear()"><mat-form-field appearance="outline"><mat-label>Slot</mat-label><mat-select formControlName="slot">@for (slot of gearSlots; track slot) {<mat-option [value]="slot">{{slotLabel(slot)}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Item name</mat-label><input matInput formControlName="itemName" required></mat-form-field><mat-form-field appearance="outline"><mat-label>Base type</mat-label><input matInput formControlName="baseType"></mat-form-field><div class="form-array-head"><span>Modifiers</span><button mat-button type="button" (click)="addFormLine(gearForm.controls.mods)">Add modifier</button></div><div formArrayName="mods">@for (control of gearForm.controls.mods.controls; track $index; let i = $index) {<mat-form-field appearance="outline"><mat-label>Modifier {{i + 1}}</mat-label><input matInput [formControlName]="i"><button mat-icon-button matSuffix type="button" aria-label="Remove modifier" (click)="removeFormLine(gearForm.controls.mods,i)"><mat-icon>close</mat-icon></button></mat-form-field>}</div><mat-form-field appearance="outline"><mat-label>Notes</mat-label><textarea matInput rows="2" formControlName="notes"></textarea></mat-form-field><div class="editor-actions"><button mat-button type="button" (click)="closeEditor()">Cancel</button><button mat-flat-button type="submit" [disabled]="gearForm.invalid">Save item</button></div></form>
+              <form [formGroup]="gearForm" (ngSubmit)="saveGear()"><mat-form-field appearance="outline"><mat-label>Slot</mat-label><mat-select formControlName="slot">@for (slot of gearSlots; track slot) {<mat-option [value]="slot">{{slotLabel(slot)}}</mat-option>}</mat-select></mat-form-field><mat-form-field appearance="outline"><mat-label>Item name</mat-label><input matInput formControlName="itemName" required></mat-form-field><mat-form-field appearance="outline"><mat-label>Base type</mat-label><input matInput formControlName="baseType"></mat-form-field><div class="form-array-head"><span>Modifiers</span><button mat-button type="button" (click)="addFormLine(gearForm.controls.mods)">Add modifier</button></div><div formArrayName="mods">@for (control of gearForm.controls.mods.controls; track $index; let i = $index) {<mat-form-field appearance="outline"><mat-label>Modifier {{i + 1}}</mat-label><input matInput [formControlName]="i"><button mat-icon-button matSuffix type="button" [attr.aria-label]="'Remove modifier ' + (i + 1)" (click)="removeFormLine(gearForm.controls.mods,i)"><mat-icon>close</mat-icon></button></mat-form-field>}</div><mat-form-field appearance="outline"><mat-label>Notes</mat-label><textarea matInput rows="2" formControlName="notes"></textarea></mat-form-field><div class="editor-actions"><button mat-button type="button" (click)="closeEditor()">Cancel</button><button mat-flat-button type="submit" [disabled]="gearForm.invalid">Save item</button></div></form>
             } @else if (state.kind === 'skill') {
-              <form [formGroup]="skillForm" (ngSubmit)="saveSkill()"><mat-form-field appearance="outline"><mat-label>Active skill</mat-label><input matInput formControlName="activeSkill" required></mat-form-field><div class="form-array-head"><span>Support gems</span><button mat-button type="button" (click)="addFormLine(skillForm.controls.supports)">Add support</button></div><div formArrayName="supports">@for (control of skillForm.controls.supports.controls; track $index; let i = $index) {<mat-form-field appearance="outline"><mat-label>Support {{i + 1}}</mat-label><input matInput [formControlName]="i"><button mat-icon-button matSuffix type="button" aria-label="Remove support" (click)="removeFormLine(skillForm.controls.supports,i)"><mat-icon>close</mat-icon></button></mat-form-field>}</div><mat-form-field appearance="outline"><mat-label>Notes</mat-label><textarea matInput rows="2" formControlName="notes"></textarea></mat-form-field><div class="editor-actions"><button mat-button type="button" (click)="closeEditor()">Cancel</button><button mat-flat-button type="submit" [disabled]="skillForm.invalid">Save group</button></div></form>
+              <form [formGroup]="skillForm" (ngSubmit)="saveSkill()"><mat-form-field appearance="outline"><mat-label>Active skill</mat-label><input matInput formControlName="activeSkill" required></mat-form-field><div class="form-array-head"><span>Support gems</span><button mat-button type="button" (click)="addFormLine(skillForm.controls.supports)">Add support</button></div><div formArrayName="supports">@for (control of skillForm.controls.supports.controls; track $index; let i = $index) {<mat-form-field appearance="outline"><mat-label>Support {{i + 1}}</mat-label><input matInput [formControlName]="i"><button mat-icon-button matSuffix type="button" [attr.aria-label]="'Remove support ' + (i + 1)" (click)="removeFormLine(skillForm.controls.supports,i)"><mat-icon>close</mat-icon></button></mat-form-field>}</div><mat-form-field appearance="outline"><mat-label>Notes</mat-label><textarea matInput rows="2" formControlName="notes"></textarea></mat-form-field><div class="editor-actions"><button mat-button type="button" (click)="closeEditor()">Cancel</button><button mat-flat-button type="submit" [disabled]="skillForm.invalid">Save group</button></div></form>
             } @else {
               <form [formGroup]="milestoneForm" (ngSubmit)="saveMilestone()"><mat-form-field appearance="outline"><mat-label>Level</mat-label><input matInput type="number" min="1" max="100" formControlName="level" required></mat-form-field><mat-form-field appearance="outline"><mat-label>Milestone</mat-label><input matInput formControlName="title" required></mat-form-field><mat-checkbox formControlName="completed">Already completed</mat-checkbox><mat-form-field appearance="outline"><mat-label>Notes</mat-label><textarea matInput rows="2" formControlName="notes"></textarea></mat-form-field><div class="editor-actions"><button mat-button type="button" (click)="closeEditor()">Cancel</button><button mat-flat-button type="submit" [disabled]="milestoneForm.invalid">Save milestone</button></div></form>
             }
           </section>
         </div>
       }
-    </main>
+    </div>
   `,
   styleUrl: './build-page.scss',
 })

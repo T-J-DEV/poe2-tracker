@@ -13,7 +13,7 @@ import type { TrackerStoreApi } from '../../tracker-store.contract';
   standalone: true,
   imports: [MatButtonModule, MatCardModule, MatIconModule, MatProgressBarModule],
   template: `
-    <main class="campaign-page">
+    <div class="campaign-page">
       <header class="page-heading">
         <div><p class="eyebrow">Character progression</p><h1>Campaign checklist</h1>
           <p class="muted">Track route milestones and permanent rewards for your active character.</p></div>
@@ -74,7 +74,7 @@ import type { TrackerStoreApi } from '../../tracker-store.contract';
         </mat-card>
         <p class="source-note">{{ dataVersion }} · {{ partial ? 'Partial checklist. Unverified routes are explicit placeholders.' : 'Campaign checklist' }} Source/version notes in campaign-data.ts.</p>
       }
-    </main>
+    </div>
   `,
   styleUrl: './campaign-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

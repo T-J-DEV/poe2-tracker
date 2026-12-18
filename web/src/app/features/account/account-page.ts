@@ -19,7 +19,7 @@ import type { GggCharacterImport } from '../../tracker-models';
     MatCardModule, MatChipsModule, MatIconModule,
     MatProgressBarModule, MatTabsModule, MatButtonModule],
   template: `
-    <main class="shell">
+    <div class="shell">
       <header class="mast" aria-label="Character tracker">
         <div class="mast-brand">
           <div class="brand">PoE2 <em>Character Tracker</em></div>
@@ -99,18 +99,19 @@ import type { GggCharacterImport } from '../../tracker-models';
       @if (svc.connected()) {
         <div class="dashboard">
           <section class="roster-section" aria-label="Character roster">
-            <mat-chip-set class="roster">
+            <div class="roster">
             @for (c of svc.characters(); track c.name) {
-              <mat-chip [highlighted]="c.name === svc.selected()" [disabled]="importing()" (click)="pick(c.name)">
+              <button mat-stroked-button type="button" [attr.aria-pressed]="c.name === svc.selected()"
+                      [disabled]="importing()" (click)="pick(c.name)">
                 <strong>{{ c.name }}</strong>
                 <small>Lv {{ c.level }} {{ c.class }} · {{ c.league }}</small>
-              </mat-chip>
+              </button>
             } @empty {
               <div class="notice">{{ svc.status()?.error === 'http_429'
                 ? 'GGG is rate-limiting requests right now. Wait a bit, then press Update.'
                 : 'Character list is temporarily unavailable.' }}</div>
             }
-            </mat-chip-set>
+            </div>
           </section>
 
           @if (svc.rateLimitWait()) {
@@ -159,7 +160,7 @@ import type { GggCharacterImport } from '../../tracker-models';
             @switch (svc.pane()) {
               @case ('overview') {
                 <section class="pane active">
-                  <div class="cols splitlayout" [style.--split-width.px]="splitWidth()">
+                  <div #layout class="cols splitlayout" [style.--split-width.%]="splitWidth()">
                     <mat-card class="panel">
                       <h2 mat-card-title>Equipment at a glance</h2>
                       <div class="equip-grid">
@@ -168,8 +169,12 @@ import type { GggCharacterImport } from '../../tracker-models';
                         }
                       </div>
                     </mat-card>
-                    <div class="splitter" title="Drag to resize columns"
-                         (pointerdown)="dragStart($event)"></div>
+                    <div #handle class="splitter" role="separator" tabindex="0" aria-orientation="vertical"
+                         aria-label="Resize equipment column" aria-valuemin="0" aria-valuemax="100"
+                         [attr.aria-valuenow]="splitWidth()" title="Drag or use the arrow keys to resize"
+                         (keydown.arrowleft)="resize(layout, -1)" (keydown.arrowright)="resize(layout, 1)"
+                         (pointerdown)="handle.setPointerCapture($event.pointerId)"
+                         (pointermove)="handle.hasPointerCapture($event.pointerId) && drag(layout, $event)"></div>
                     <aside>
                       <mat-card class="panel">
                         <h2 mat-card-title>Progress</h2>
@@ -317,7 +322,7 @@ import type { GggCharacterImport } from '../../tracker-models';
       }
 
       <footer>Personal, read-only character data viewer · snapshots stored locally<br>This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</footer>
-    </main>`,
+    </div>`,
 })
 export class AccountPageComponent implements OnInit, OnDestroy {
   readonly svc = inject(TrackerService);
@@ -341,7 +346,7 @@ export class AccountPageComponent implements OnInit, OnDestroy {
     { id: 'leagues', label: 'Leagues' },
     { id: 'raw', label: 'API archive' },
   ];
-  protected readonly splitWidth = signal<number | null>(null);
+  protected readonly splitWidth = signal(52);
 
   readonly ch = computed(() => this.svc.character());
   readonly importInput = computed<GggCharacterImport | null>(() => {
@@ -502,14 +507,16 @@ export class AccountPageComponent implements OnInit, OnDestroy {
     if (url) void navigator.clipboard.writeText(url);
   }
 
-  dragStart(e: PointerEvent): void {
-    const layout = (e.target as HTMLElement).parentElement!;
-    const move = (ev: PointerEvent) => {
-      const r = layout.getBoundingClientRect();
-      this.splitWidth.set(ev.clientX - r.left);
-    };
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+  protected drag(layout: HTMLElement, event: PointerEvent): void {
+    const { left, width } = layout.getBoundingClientRect();
+    this.setColumnWidth(event.clientX - left, width);
+  }
+
+  protected resize(layout: HTMLElement, direction: number): void {
+    this.setColumnWidth(layout.children[0].clientWidth + direction * 24, layout.clientWidth);
+  }
+
+  private setColumnWidth(pixels: number, width: number): void {
+    this.splitWidth.set(Math.round(100 * Math.max(260, Math.min(width - 280, pixels)) / width));
   }
 }
